@@ -7,6 +7,7 @@ import { expect, MOD, test, type VSCode } from './vscode';
 // The plugins of the web IDE, from a site: here, one on this computer.
 
 const MODEL = 'features\n    Shop\n        mandatory\n            Payment // keep me\n                or\n                    Card\n                    Cash\nconstraints\n    Card => Payment\n';
+const WHEEL = 'hello_python-1.0-py3-none-any.whl';
 const FEATUREDRAW = 'https://www.flamapy.org/flamapyide-plugin-featuredraw/featuredraw.js';
 
 test.use({
@@ -21,9 +22,9 @@ let server: Server;
 let site: string;
 test.beforeAll(async () => {
   server = createServer(({ url }, response) => {
-    if (url !== '/plugin.js') return response.writeHead(404).end();
-    return response.writeHead(200, { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' })
-      .end(readFileSync(path.join(__dirname, 'plugin/plugin.js')));
+    if (!['/plugin.js', `/${WHEEL}`].includes(url!)) return response.writeHead(404).end();
+    return response.writeHead(200, { 'content-type': url === '/plugin.js' ? 'text/javascript' : 'application/octet-stream', 'access-control-allow-origin': '*' })
+      .end(readFileSync(path.join(__dirname, `plugin${url}`)));
   });
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   site = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -66,9 +67,6 @@ test('a plugin reads and changes the model, with one step of undo for each chang
   // Questions about another text, without changing this one: Shop has Card, Cash or both.
   await click('Another text');
   await expect(chart.getByTestId('error')).toHaveText('2 and 3');
-  // The engine has all that Node can do: no code from outside goes there.
-  await click('Install Python');
-  await expect(chart.getByTestId('error')).toHaveText('Plugins cannot do that in VS Code.');
   // Everywhere, as any other renaming, and with the same limits.
   await click('Name for no template');
   await expect(chart.getByTestId('error')).toContainText('A template uses');
@@ -84,6 +82,46 @@ test('a plugin reads and changes the model, with one step of undo for each chang
   await click('Problem');
   await page.keyboard.press(`${MOD}+Shift+M`);
   await expect(page.locator('.markers-panel')).toContainText('A problem of the plugin');
+});
+
+test('a plugin installs Python packages only if the user allows it, and only its own', async ({ vscode }) => {
+  const { chart } = vscode;
+  const click = (name: string) => chart.getByRole('button', { name, exact: true }).click();
+  const error = chart.getByTestId('error');
+  await vscode.openValid('shop.uvl');
+  await install(vscode, `${site}/plugin.js`);
+  await expect(chart.getByTestId('features')).toContainText('Shop', { timeout: 30_000 });
+  await click('Python of others');
+  await expect(error).toContainText('only install the Python packages that are in its own folder');
+  await click('Install Python');
+  await expect(dialog(vscode)).toContainText('it can read, change and delete your files');
+  await expect(dialog(vscode)).toContainText(`${site}/plugin.js`);
+  await dialog(vscode).getByRole('button', { name: 'Cancel' }).click();
+  await expect(error).toContainText('was not allowed');
+  // It does not insist.
+  await click('Python of others');
+  await expect(error).toContainText('its own folder');
+  await click('Install Python');
+  await expect(error).toContainText('was not allowed');
+
+  const again = async (action: string) => {
+    await vscode.command('Manage Plugins');
+    await vscode.pick('Everything');
+    await vscode.pick(action);
+  };
+  await again('Load It Again');
+  await click('Install Python');
+  await dialog(vscode).getByRole('button', { name: 'Allow' }).click();
+  await expect(error).toHaveText('Installed', { timeout: 30_000 });
+  await again('Load It Again');
+  await click('Install Python');
+  await expect(error).toHaveText('Installed', { timeout: 30_000 });
+  // Another day, it is asked again.
+  await again('Uninstall It');
+  await expect(chart.getByText('No plugin has a view')).toBeVisible({ timeout: 20_000 });
+  await install(vscode, `${site}/plugin.js`);
+  await click('Install Python');
+  await expect(dialog(vscode)).toContainText('install Python packages?');
 });
 
 test('the plugins have their views, panels, windows, actions and operations', async ({ vscode }) => {

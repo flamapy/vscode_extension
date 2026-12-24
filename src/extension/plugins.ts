@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 
 import type { EngineState, FromPlugins, LoadedPlugin, PluginAction, ToPlugins } from '../shared/plugins';
 import { registerCommand } from './commands';
+import type { EngineWorkerService } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
 import type { Engine } from './engine';
 import { saveAs } from './files';
 import { renameEverywhere } from './graphEditing';
@@ -20,11 +21,13 @@ const ADDRESSES = 'plugins.addresses';
 /** What the installed ones said of themselves the last time, by address. */
 const KNOWN = 'plugins.known';
 const SETTINGS = 'plugins.settings';
+/** The addresses of the plugins that may install Python packages. */
+const PYTHON = 'plugins.python';
 const EXAMPLE = 'https://www.flamapy.org/flamapyide-plugin-featuredraw/featuredraw.js';
 
 /**
- * What a plugin may ask of the engine. Its thread has all that Node can do, so what brings code from
- * outside (`installPlugin`), and the actions of the extension, are not here.
+ * What a plugin may ask of the engine without permission. Its thread has all that Node can do, so what
+ * brings code from outside (`installPlugin`), and the actions of the extension, are not here.
  */
 const ENGINE_ACTIONS = new Set([
   'validateModel', 'getModelInformation', 'getMetricNames', 'getMetric', 'getPluginCatalog',
@@ -56,6 +59,12 @@ export function addressProblem(text: string): string | undefined {
   return 'An https address, such as the one in the page of the plugin.';
 }
 
+/** The installed plugin that has all those files in its folder: the nearest one. */
+export function ownerOf(files: unknown[], addresses: string[]): string | undefined {
+  const isIn = (folder: string) => files.every((file) => typeof file === 'string' && URL.canParse(file) && new URL(file).href.startsWith(folder));
+  return addresses.filter((address) => isIn(new URL('.', address).href)).sort((a, b) => b.length - a.length)[0];
+}
+
 /** The plugins of the web IDE: the same files, in a tab next to the model. */
 export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposable {
   private readonly tabs = new Set<Tab>();
@@ -64,6 +73,8 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
   /** The list of plugins changed, or what is known of them. */
   readonly onDidChange = this.changed.event;
   private readonly subscriptions: vscode.Disposable[];
+  /** The answers about installing Python, by the address of the plugin, until they are loaded again. */
+  private readonly pythonAnswers = new Map<string, Promise<boolean>>();
   /** The view to show first in the tab that is being opened. */
   private nextView: string | undefined;
 
@@ -179,7 +190,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     if (!this.addresses.includes(address)) {
       const answer = await vscode.window.showWarningMessage(`Install the plugin of ${new URL(address).host}?`, {
         modal: true,
-        detail: `${address}\n\nIt is a program that is downloaded each time that it opens. It can read and change the models that you open with the plugins. It cannot read other files. Only install plugins that you trust.`,
+        detail: `${address}\n\nIt is a program that is downloaded each time that it opens. It can read and change the models that you open with the plugins. It cannot read other files, unless you also allow it to install Python packages. Only install plugins that you trust.`,
       }, 'Install');
       if (answer !== 'Install') return;
       await this.save([...this.addresses, address]);
@@ -191,11 +202,41 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
   private async save(addresses: string[]): Promise<void> {
     await this.memory.update(ADDRESSES, addresses);
     await this.memory.update(KNOWN, Object.fromEntries(Object.entries(this.known).filter(([address]) => addresses.includes(address))));
+    await this.memory.update(PYTHON, this.withPython.filter((address) => addresses.includes(address)));
     this.reload();
     this.changed.fire();
   }
 
+  private get withPython(): string[] {
+    return this.memory.get<string[]>(PYTHON, []);
+  }
+
+  /** The plugins share a page, so who asks is not known: it is the one that has the files. */
+  private async installPython(worker: EngineWorkerService, data: unknown): Promise<unknown> {
+    const { wheelRefs = [], pyodidePackages = [] } = (data ?? {}) as { wheelRefs?: string[]; pyodidePackages?: string[] };
+    const owner = ownerOf([...wheelRefs, ...pyodidePackages], this.addresses);
+    if (!owner) throw new Error('In VS Code a plugin can only install the Python packages that are in its own folder.');
+    if (!this.withPython.includes(owner)) {
+      if (!this.pythonAnswers.has(owner)) this.pythonAnswers.set(owner, this.askForPython(owner));
+      if (!(await this.pythonAnswers.get(owner))) {
+        throw new Error('This plugin was not allowed to install Python packages. To be asked again, load it again from "Flamapy: Manage Plugins".');
+      }
+    }
+    return worker.call('installPlugin', { wheelRefs, pyodidePackages });
+  }
+
+  private async askForPython(address: string): Promise<boolean> {
+    const answer = await vscode.window.showWarningMessage(`Allow ${this.known[address]?.name ?? 'this plugin'} to install Python packages?`, {
+      modal: true,
+      detail: `${address}\n\nThis Python code is not isolated: it can read, change and delete your files, and send them, as any program that you run. Only allow it if you trust who made the plugin.\n\nIt is allowed until you uninstall the plugin.`,
+    }, 'Allow');
+    if (answer !== 'Allow' || !this.addresses.includes(address)) return false;
+    await this.memory.update(PYTHON, [...this.withPython, address]);
+    return true;
+  }
+
   private reload(): void {
+    this.pythonAnswers.clear();
     for (const tab of this.tabs) tab.load();
   }
 
@@ -357,6 +398,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     const { analysis, worker } = model;
     switch (method) {
       case 'engine': {
+        if (name === 'installPlugin') return this.installPython(worker, args[0]);
         if (!ENGINE_ACTIONS.has(name)) throw new Error('Plugins cannot do that in VS Code.');
         if (other !== undefined) return this.models.workerFor(() => other, model.uri).call(name, args[0]);
         // The validation of VS Code serves for the tab.
@@ -406,7 +448,7 @@ function pluginsHtml(webview: vscode.Webview, dist: vscode.Uri, addresses: strin
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' ${sites}; style-src ${sites} 'unsafe-inline'; img-src ${sites} data: blob:; font-src ${sites} data:; connect-src ${sites}" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' 'wasm-unsafe-eval' ${sites}; style-src ${sites} 'unsafe-inline'; img-src ${sites} data: blob:; font-src ${sites} data:; connect-src ${sites}" />
     <link rel="stylesheet" href="${url('webview/main.css')}" />
     <script nonce="${nonce}" type="importmap">${JSON.stringify({ imports })}</script>
   </head>

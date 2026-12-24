@@ -27,12 +27,15 @@ https://www.flamapy.org/flamapyide-plugin-featuredraw/featuredraw.js
 
 ## Before you install one
 
-A plugin is a program that is downloaded from its address each time that the tab opens, so it needs the network. It can read and change the models that you open with the plugins, and send them to the site that it comes from. It cannot read your other files. Only install plugins that you trust. They are installed for you, and not for a folder: opening a folder of someone else never installs one.
+A plugin is a program that is downloaded from its address each time that the tab opens, so it needs the network. It can read and change the models that you open with the plugins, and send them to the site that it comes from. It cannot read your other files, unless you allow it to install Python packages. Only install plugins that you trust. They are installed for you, and not for a folder: opening a folder of someone else never installs one.
+
+Some plugins bring Python packages of their own. The first time, VS Code asks if you allow it. In the web IDE that code stays inside the browser, but here it is not isolated: it can read, change and delete your files, as any program that you run. Only allow it if you trust who made the plugin. A plugin can only install the packages that are in its own folder of its site, and it is allowed until you uninstall it.
 
 ## Making one
 
 It is the same as for the web IDE: see [how to write a plugin](https://github.com/flamapy/flamapy-ide/blob/develop/docs/plugin-authoring.md). In VS Code a plugin cannot:
 
 - open other kinds of files (`fileHandlers`)
-- install a Python package from an address, or remove the solvers
+- install the Python packages of other sites, or remove the solvers. Those next to the file of the plugin need the permission of the user: `call('installPlugin', …)` with their `https` addresses, not `blob:` ones
+- load from `localhost` in a worker, although it can from the page
 - connect with sites other than its own, and those of the other installed plugins

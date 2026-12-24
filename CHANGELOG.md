@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### Added
+
+- A plugin can install the Python packages that it brings, if you allow it. VS Code asks the first time, because that code can read and change your files.
+
 ## [1.1.2] - 2026-12-24
 
 ### Security
