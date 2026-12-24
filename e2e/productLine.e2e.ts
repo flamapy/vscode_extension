@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, MOD, test, type VSCode } from './vscode';
 
@@ -13,6 +13,8 @@ const notification = (vscode: VSCode, text: string | RegExp) => vscode.page.loca
 async function create(vscode: VSCode, example: string, folder: string): Promise<void> {
   await vscode.command('New Product Line from an Example');
   await vscode.pick(example);
+  // The dialog writes the folder in the field after it opens.
+  await expect(vscode.page.locator('.quick-input-widget input[type="text"]').first()).toHaveValue(/work/);
   await vscode.answer(vscode.folder);
   await expect(vscode.page.locator('.tab.active')).toContainText('model.uvl');
   await expect(tree(vscode, 'Product Line')).toContainText(folder, { timeout: 60_000 });
@@ -86,21 +88,33 @@ test('makes a new configuration, with several instances, and its product', async
   await expect(feature(vscode, 'Name of customer')).toHaveAccessibleName(/not decided/);
 });
 
-test('marks what the model does not allow, and does not generate it', async ({ vscode }) => {
-  const { page } = vscode;
-  await create(vscode, 'Ice creams', 'icecream');
-  await expect(tree(vscode, 'Product Line')).toContainText('cup');
-  writeFileSync(vscode.file('icecream/configs/cup.uvl.json'), read(vscode, 'icecream/configs/cup.uvl.json').replace('"Cup"', '"Mug"'));
-  await expect(tree(vscode, 'Product Line').getByRole('treeitem', { name: /cup/ })).toContainText('not valid');
-  writeFileSync(vscode.file('icecream/templates/label.txt.jinja'), 'For {{ Customer }}\n');
-  await page.keyboard.press(`${MOD}+Shift+M`);
-  const problems = page.locator('.markers-panel');
-  await expect(problems).toContainText("The model has no feature 'Mug'");
-  await expect(problems).toContainText("The model has no feature 'Customer', nor the mapping");
-  await vscode.command('Generate All the Products');
-  await expect(notification(vscode, 'Not valid, so not generated: cup.')).toBeVisible();
-  expect(existsSync(vscode.file('icecream/products/cup'))).toBe(false);
-  expect(existsSync(vscode.file('icecream/products/cone/label.txt'))).toBe(true);
+test.describe('that was there before', () => {
+  // On Linux, VS Code may miss what other programs change in a folder that was just created.
+  const example = path.join(__dirname, '../dist/examples/icecream');
+  test.use({
+    files: Object.fromEntries(readdirSync(example, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
+      const file = path.join(entry.parentPath, entry.name);
+      return [path.join('icecream', path.relative(example, file)), readFileSync(file, 'utf8')];
+    })),
+  });
+
+  test('marks what the model does not allow, and does not generate it', async ({ vscode }) => {
+    const { page } = vscode;
+    await vscode.openValid('model.uvl');
+    await vscode.onlyView('Product Line');
+    await expect(tree(vscode, 'Product Line')).toContainText('cup');
+    writeFileSync(vscode.file('icecream/configs/cup.uvl.json'), read(vscode, 'icecream/configs/cup.uvl.json').replace('"Cup"', '"Mug"'));
+    await expect(tree(vscode, 'Product Line').getByRole('treeitem', { name: /cup/ })).toContainText('not valid');
+    writeFileSync(vscode.file('icecream/templates/label.txt.jinja'), 'For {{ Customer }}\n');
+    await page.keyboard.press(`${MOD}+Shift+M`);
+    const problems = page.locator('.markers-panel');
+    await expect(problems).toContainText("The model has no feature 'Mug'");
+    await expect(problems).toContainText("The model has no feature 'Customer', nor the mapping");
+    await vscode.command('Generate All the Products');
+    await expect(notification(vscode, 'Not valid, so not generated: cup.')).toBeVisible();
+    expect(existsSync(vscode.file('icecream/products/cup'))).toBe(false);
+    expect(existsSync(vscode.file('icecream/products/cone/label.txt'))).toBe(true);
+  });
 });
 
 test('shows where the templates use a feature', async ({ vscode }) => {
