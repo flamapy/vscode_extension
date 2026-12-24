@@ -40,6 +40,8 @@ export interface Trace {
   problems: Array<{ file: string | null; line: number | null; message: string }>;
   parts: string[];
   unmapped: string[];
+  /** The names that the mapping gives to the features. */
+  handlers: Record<string, string[]>;
 }
 
 export interface Project {

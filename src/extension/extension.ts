@@ -3,11 +3,13 @@ import * as vscode from 'vscode';
 
 import { Charts } from './charts';
 import { ConfigurationEditor } from './configurationEditor';
+import { Defects } from './defects';
 import { createEngine } from './engine';
 import { registerFileCommands } from './files';
 import { registerLanguage } from './language';
 import { Metrics } from './metrics';
 import { Models } from './models';
+import { registerNavigation } from './navigation';
 import { Operations } from './operations';
 import { ProductLine } from './productLine';
 import { Projects } from './projects';
@@ -31,6 +33,8 @@ export function activate(context: vscode.ExtensionContext): void {
     new ProductLine(context.extensionUri, models, projects),
     engine, models, results, charts, operations,
     new Metrics(models),
+    new Defects(models),
+    registerNavigation(projects),
     createStatusBar(engine, models, operations),
     registerFileCommands(context.extensionUri, engine, models),
     registerSolverCommand(engine),

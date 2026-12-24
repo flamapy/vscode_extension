@@ -237,7 +237,8 @@ def trace(request):
 
     `features` are the names of the model. The result has `uses`: [{feature, name, file, line}],
     `unknown`: [{name, file, line}], `problems`, `parts` (the templates that only others use)
-    and `unmapped`: [{feature, line}], the rows of the mapping without a feature.
+    `unmapped`, the features of the mapping that the model does not have, and `handlers`: the
+    name that the mapping gives to a feature.
     """
     features = set(request['features'])
     trees, problems = _parse(request['templates'])
@@ -277,6 +278,7 @@ def trace(request):
         'problems': problems,
         'parts': sorted(file for file in trees if _is_part(file, included)),
         'unmapped': unmapped,
+        'handlers': {feature: [name] for name, owners in handled.items() for feature in owners},
     }
 
 

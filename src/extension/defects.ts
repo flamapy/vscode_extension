@@ -1,0 +1,105 @@
+import * as vscode from 'vscode';
+
+import { defectText, reasoningWith, type Defect } from '../product/reasoning';
+import type { ModelDescription } from '../product/model';
+import { uvlNames, type UvlNames } from '../product/uvlNames';
+import type { Model, Models } from './models';
+import { describeModel } from './projects';
+
+const REDUNDANT = 'redundant-constraint';
+/** After the validation: the features that someone is writing are often defects for a moment. */
+const WAIT_MS = 500;
+
+/** The dead features, false optional features and redundant constraints, as problems. */
+export class Defects implements vscode.CodeActionProvider, vscode.Disposable {
+  private readonly problems = vscode.languages.createDiagnosticCollection('flamapy-defects');
+  private readonly timers = new Map<string, NodeJS.Timeout>();
+  private readonly subscriptions: vscode.Disposable[];
+
+  constructor(private readonly models: Models) {
+    this.subscriptions = [
+      this.problems,
+      models.onDidValidate((model) => this.later(model)),
+      vscode.workspace.onDidCloseTextDocument((document) => this.clear(document.uri)),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('flamapy.modelDefects')) for (const model of models.all()) this.later(model);
+      }),
+      vscode.languages.registerCodeActionsProvider('uvl', this, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+    ];
+  }
+
+  private clear(uri: vscode.Uri): void {
+    clearTimeout(this.timers.get(uri.toString()));
+    this.problems.delete(uri);
+  }
+
+  private later(model: Model): void {
+    this.clear(model.uri);
+    if (!model.analysis.validation?.valid || !vscode.workspace.getConfiguration('flamapy').get('modelDefects', true)) return;
+    this.timers.set(model.uri.toString(), setTimeout(() => void this.find(model).catch((error) => console.error(error)), WAIT_MS));
+  }
+
+  private async find(model: Model): Promise<void> {
+    const text = model.store.getText();
+    const isOld = () => model.document.isClosed || model.store.getText() !== text;
+    if (isOld()) return;
+    const description = await describeModel(model.worker);
+    const { defects } = await reasoningWith(model.worker).defects(description);
+    if (isOld() || !this.models.get(model.uri)) return;
+    const names = uvlNames(text);
+    this.problems.set(model.uri, defects.flatMap((defect) => {
+      const place = placeOf(defect, description, names);
+      if (!place) return [];
+      const range = new vscode.Range(model.document.positionAt(place.start), model.document.positionAt(place.end));
+      const diagnostic = new vscode.Diagnostic(range, defectText(defect), SEVERITY[defect.kind]);
+      diagnostic.source = 'flamapy';
+      if (defect.kind === 'redundant') {
+        diagnostic.code = REDUNDANT;
+        diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
+      }
+      return [diagnostic];
+    }));
+  }
+
+  provideCodeActions(document: vscode.TextDocument, _: vscode.Range, { diagnostics }: vscode.CodeActionContext): vscode.CodeAction[] {
+    return diagnostics.filter(({ code }) => code === REDUNDANT).flatMap((diagnostic) => {
+      const { start, end } = diagnostic.range;
+      const before = document.lineAt(start.line).text.slice(0, start.character);
+      const after = document.lineAt(end.line).text.slice(end.character);
+      if (before.trim() || after.trim()) return []; // a comment, which may still be useful
+      const action = new vscode.CodeAction('Remove the redundant constraint', vscode.CodeActionKind.QuickFix);
+      action.diagnostics = [diagnostic];
+      action.edit = new vscode.WorkspaceEdit();
+      action.edit.delete(document.uri, linesOf(document, diagnostic.range));
+      return [action];
+    });
+  }
+
+  dispose(): void {
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    for (const subscription of this.subscriptions) subscription.dispose();
+  }
+}
+
+const SEVERITY: Record<Defect['kind'], vscode.DiagnosticSeverity> = {
+  void: vscode.DiagnosticSeverity.Error,
+  dead: vscode.DiagnosticSeverity.Warning,
+  falseOptional: vscode.DiagnosticSeverity.Warning,
+  redundant: vscode.DiagnosticSeverity.Information,
+};
+
+/** The whole lines, with their line break: the last line of a file has it before. */
+function linesOf(document: vscode.TextDocument, { start, end }: vscode.Range): vscode.Range {
+  if (end.line + 1 < document.lineCount) return new vscode.Range(start.line, 0, end.line + 1, 0);
+  const previous = Math.max(0, start.line - 1);
+  return new vscode.Range(document.lineAt(previous).range.end, document.lineAt(end.line).range.end);
+}
+
+function placeOf(defect: Defect, { constraints }: ModelDescription, names: UvlNames): { start: number; end: number } | undefined {
+  if (defect.kind !== 'redundant') return names.uses.find(({ name, declaration }) => declaration && name === defect.feature);
+  if (names.constraints.length === constraints.length) return names.constraints[defect.constraint];
+  // There are others in the attributes of the features. Only when it is clear which one it is.
+  const { features } = constraints[defect.constraint]!;
+  const like = names.constraints.filter((constraint) => constraint.features.size === features.length && features.every((name) => constraint.features.has(name)));
+  return like.length === 1 ? like[0] : undefined;
+}

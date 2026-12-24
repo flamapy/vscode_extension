@@ -104,6 +104,11 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Address of the flamapy REST server for `#flamapy.computeBackend#` = `remote`. Empty: `https://rest.flamapy.org`."
+        },
+        "flamapy.modelDefects": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the dead features, the false optional features and the redundant constraints of the open models as problems."
         }
       }
     },
