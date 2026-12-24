@@ -1,0 +1,39 @@
+import path from 'node:path';
+import * as vscode from 'vscode';
+
+import { Charts } from './charts';
+import { createEngine } from './engine';
+import { registerFileCommands } from './files';
+import { registerLanguage } from './language';
+import { Metrics } from './metrics';
+import { Models } from './models';
+import { Operations } from './operations';
+import { Results } from './results';
+import { EngineSettings } from './settings';
+import { registerSolverCommand } from './solvers';
+import { createStatusBar } from './statusBar';
+
+export function activate(context: vscode.ExtensionContext): void {
+  const settings = new EngineSettings(context.globalState);
+  // It starts now, so that it is ready when the user runs the first operation.
+  const engine = createEngine(path.join(context.extensionPath, 'dist'), settings);
+  const models = new Models(engine, settings);
+  const results = new Results();
+  const charts = new Charts(context.extensionUri, engine, models, results, settings);
+  const operations = new Operations(engine, models, results, settings);
+  context.subscriptions.push(
+    engine, models, results, charts, operations,
+    new Metrics(models),
+    createStatusBar(engine, models, operations),
+    registerFileCommands(context.extensionUri, engine, models),
+    registerSolverCommand(engine),
+    registerLanguage(models),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event.affectsConfiguration('flamapy')) return;
+      for (const { analysis } of models.all()) {
+        analysis.setComputeBackend(settings.computeBackend);
+        analysis.setRestApiUrl(settings.restApiUrl);
+      }
+    }),
+  );
+}

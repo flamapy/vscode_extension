@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "allowJs": false,
+    "types": ["vite/client", "node", "vscode"],
+    "paths": {
+      "@flamapy/ide-plugin-api": ["./flamapy-ide/packages/ide-plugin-api/src/index.ts"],
+      "react": ["./flamapy-ide/node_modules/@types/react"],
+      "react/*": ["./flamapy-ide/node_modules/@types/react/*"],
+      "react-dom/*": ["./flamapy-ide/node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": ["src", "e2e", "flamapy-ide/packages/plugin-flamapy-engine/src/web-core.d.ts"]
+}

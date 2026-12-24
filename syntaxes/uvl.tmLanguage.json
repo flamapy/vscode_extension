@@ -1,0 +1,32 @@
+{
+  "scopeName": "source.uvl",
+  "name": "UVL",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "name": "keyword.control.uvl", "match": "^\\s*(namespace|imports|include|features|constraints)\\b(?!\\s*[=.])" },
+    { "name": "storage.type.group.uvl", "match": "^\\s*(mandatory|optional|alternative|or)\\s*(?=$|//|/\\*)" },
+    { "name": "storage.type.group.uvl", "match": "\\[\\s*\\d+\\s*(\\.\\.\\s*(\\d+|\\*)\\s*)?\\]" },
+    { "name": "storage.modifier.uvl", "match": "\\b(cardinality|as)\\b" },
+    { "name": "support.type.uvl", "match": "^\\s*(Boolean|Integer|Real|String)\\b(?=\\s+[\\p{L}_\"])" },
+    { "name": "support.function.uvl", "match": "\\b(sum|avg|len|floor|ceil)(?=\\s*\\()" },
+    { "name": "constant.language.uvl", "match": "\\b(true|false)\\b" },
+    { "name": "constant.numeric.uvl", "match": "(?<![\\p{L}\\p{N}_])-?\\d+(\\.\\d+)?\\b" },
+    { "name": "storage.modifier.uvl", "match": "(?<=[{,])\\s*abstract\\b" },
+    { "name": "keyword.operator.uvl", "match": "<=>|=>|==|!=|<=|>=|[!&|<>+*/-]" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.uvl", "match": "//.*$" },
+        { "name": "comment.block.uvl", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        { "name": "string.quoted.single.uvl", "match": "'[^'\\n]*'" },
+        { "name": "entity.name.tag.uvl", "match": "\"[^\"\\n]*\"" }
+      ]
+    }
+  }
+}

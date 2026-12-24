@@ -1,0 +1,3 @@
+[submodule "flamapy-ide"]
+	path = flamapy-ide
+	url = https://github.com/flamapy/flamapy-ide.git
