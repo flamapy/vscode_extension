@@ -111,7 +111,7 @@ export class Projects implements vscode.Disposable {
   private again = false;
   all: Project[] = [];
   /** The last answers about the use of the features, by folder. */
-  private readonly usages = new Map<string, { key: string; usage: Project['usage'] }>();
+  private readonly usages = new Map<string, { key: string; usage: Promise<Project['usage']> }>();
 
   constructor(private readonly models: Models, private readonly reasoner: Reasoner) {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*');
@@ -169,6 +169,14 @@ export class Projects implements vscode.Disposable {
     this.refreshing = undefined;
     this.showProblems();
     this.changed.fire();
+    void this.showUsage();
+  }
+
+  /** Later than the rest: it may take seconds, and only gives warnings. */
+  private async showUsage(): Promise<void> {
+    const { all } = this;
+    for (const project of all) await this.usageOf(project);
+    if (this.all === all && all.some(({ usage }) => usage)) this.showProblems();
   }
 
   private async read(): Promise<Project[]> {
@@ -184,7 +192,7 @@ export class Projects implements vscode.Disposable {
       const names = new Map(await vscode.workspace.fs.readDirectory(folder));
       const isFolder = (name: string) => ((names.get(name) ?? 0) & vscode.FileType.Directory) !== 0;
       if (!isFolder('templates') && !isFolder('configs')) continue;
-      const model = uris.find((uri) => uri.path.endsWith('/model.uvl')) ?? uris.sort((a, b) => a.path.localeCompare(b.path))[0]!;
+      const model = uris.find((uri) => uri.path.endsWith('/model.uvl')) ?? (await mainOf(uris.sort((a, b) => a.path.localeCompare(b.path))));
       projects.push(await this.readProject(folder, model, names.has('mapping.csv')));
     }
     return projects;
@@ -206,7 +214,7 @@ export class Projects implements vscode.Disposable {
     }
     project.configurations.sort((a, b) => a.name.localeCompare(b.name));
 
-    const worker = this.models.workerFor(() => project.modelText);
+    const worker = this.models.workerFor(() => project.modelText, project.model);
     try {
       project.description = await describeModel(worker);
     } catch (error) {
@@ -220,7 +228,6 @@ export class Projects implements vscode.Disposable {
         configuration.problem = (error as Error).message;
       }
     }
-    project.usage = await this.usage(project, project.description).catch(() => undefined);
     try {
       project.trace = (await worker.call('products.trace', {
         features: [...featuresOf(project.description.root)].map(({ name }) => name),
@@ -233,20 +240,30 @@ export class Projects implements vscode.Disposable {
     return project;
   }
 
-  private async usage({ folder, configurations }: Project, description: ModelDescription): Promise<Project['usage']> {
+  /** The features that no configuration has, or that all have. Also leaves them in the project. */
+  async usageOf(project: Project): Promise<Project['usage']> {
+    const { folder, configurations, description } = project;
+    if (!description) return undefined;
     const configs = configurations.flatMap(({ check: result }) => (result && result.state !== 'invalid' ? [result.config] : []));
     if (configs.length === 0) return undefined;
     const key = JSON.stringify([description, configs]);
     const known = this.usages.get(folder.toString());
-    if (known?.key === key) return known.usage;
+    if (known?.key === key) return (project.usage = await known.usage);
+    const usage = this.findUsage(description, configs).catch(() => {
+      this.usages.delete(folder.toString()); // another time
+      return undefined;
+    });
+    this.usages.set(folder.toString(), { key, usage });
+    return (project.usage = await usage);
+  }
+
+  private async findUsage(description: ModelDescription, configs: Values[]): Promise<Project['usage']> {
     const reasoning = this.reasoner.ask;
     const scopes = await reasoning.propagate(description, {});
     const { never, always } = usageOf(description, configs, new Set(scopes[0]!.selected));
     // The dead features are a problem of the model, not of the configurations.
     const { impossible } = never.length ? await reasoning.cover(description, never, 100) : { impossible: [] as string[] };
-    const usage = { never: never.filter((name) => !impossible.includes(name)), always };
-    this.usages.set(folder.toString(), { key, usage });
-    return usage;
+    return { never: never.filter((name) => !impossible.includes(name)), always };
   }
 
   private showProblems(): void {
@@ -302,6 +319,16 @@ export class Projects implements vscode.Disposable {
     clearTimeout(this.timer);
     for (const subscription of this.subscriptions) subscription.dispose();
   }
+}
+
+/** The model of a folder with several: the first one that the others do not import. */
+async function mainOf(uris: vscode.Uri[]): Promise<vscode.Uri> {
+  if (uris.length === 1) return uris[0]!;
+  const imported = new Set<string>();
+  for (const uri of uris) {
+    for (const { file } of uvlNames(await textOf(uri)).imports) imported.add(vscode.Uri.joinPath(uri, '..', file).toString());
+  }
+  return uris.find((uri) => !imported.has(uri.toString())) ?? uris[0]!;
 }
 
 /** Where a whole word is in a line, or -1. */

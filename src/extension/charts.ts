@@ -6,6 +6,7 @@ import { constraintsFrom } from './constraints';
 import type { ChartKind, FromChart, ToChart } from '../shared/charts';
 import type { Engine } from './engine';
 import { saveAs } from './files';
+import { openFeature } from './imports';
 import type { Model, Models } from './models';
 import type { Results } from './results';
 import { withStop } from './run';
@@ -76,7 +77,7 @@ export class Charts implements vscode.Disposable {
   private async data(kind: ChartKind, model: Model, argument?: unknown): Promise<unknown> {
     switch (kind) {
       case 'graph':
-        return { tree: await model.analysis.getFeatureTree(), constraints: constraintsFrom(model.store.getText()) };
+        return { model: model.uri.toString(), tree: await model.analysis.getFeatureTree(), constraints: constraintsFrom(model.store.getText()) };
       case 'distribution':
         return model.worker.call('getConfigurationDistribution');
       case 'probabilities':
@@ -140,6 +141,7 @@ export class Charts implements vscode.Disposable {
     webview.onDidDispose(() => this.panels.delete(key));
     webview.webview.onDidReceiveMessage(async (message: FromChart) => {
       if (message.type === 'ready') void webview.webview.postMessage(panel.last);
+      else if (message.type === 'open') await openFeature(model.uri, message.feature);
       else await saveAs(model, message.name, message.data);
     });
     webview.webview.html = chartHtml(webview.webview, root);

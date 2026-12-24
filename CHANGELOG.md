@@ -13,6 +13,9 @@
 - Comparison of a model with an older version: refactoring, generalization, specialization or neither. It also says which configurations stop being valid, and fixes them.
 - Tests of the products with a command of yours, in the Testing view, and a search for the features that make some fail.
 - Products generated again on save, and a list of what would change in them.
+- Models that import others: analysis, products, go to definition and renaming across the files.
+- Outline, information about each feature under the mouse, and fixes for false optional features and for names with a mistake.
+- From the graph: go to a feature, add one below it and rename it.
 - A guide, which also opens inside VS Code.
 - Problems of the model while you type, completion and syntax colours for UVL.
 - The graph, the charts, the feature flow map, the optimization of attributes and the metrics of the flamapy IDE.

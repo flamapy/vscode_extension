@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { importOf, uvlName, uvlNames } from '../product/uvlNames';
 import type { Models } from './models';
 
 const BLOCKS: Array<[name: string, snippet: string, detail: string]> = [
@@ -21,8 +22,15 @@ export function registerLanguage(models: Models): vscode.Disposable {
         const model = models.get(document.uri);
         // Of the last valid text: while someone writes a constraint, the model is not valid.
         const names = (await model?.lastFeatures()) ?? [];
-        return names.map((name) => new vscode.CompletionItem(
-          /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `"${name}"`, vscode.CompletionItemKind.EnumMember));
+        const { imports } = uvlNames(document.getText());
+        // From the start of a name with a prefix: engine.El
+        const typed = /(?:[\p{L}\p{N}_]+\.)*[\p{L}\p{N}_]*$/u.exec(document.lineAt(position.line).text.slice(0, position.character))![0];
+        return names.map((name) => {
+          const text = importOf(imports, name) ? name.split('.').map(uvlName).join('.') : uvlName(name);
+          const item = new vscode.CompletionItem(text, vscode.CompletionItemKind.EnumMember);
+          item.range = new vscode.Range(position.translate(0, -typed.length), position);
+          return item;
+        });
       }
       return BLOCKS.map(([name, snippet, detail]) => {
         const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Keyword);

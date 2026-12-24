@@ -29,7 +29,7 @@ function example(name: string) {
   const folder = path.join('examples', name);
   const templates: Record<string, string> = {};
   for (const file of readdirSync(path.join(ROOT, folder, 'templates'), { recursive: true }) as string[]) {
-    if (file.endsWith('.jinja')) templates[file] = read(folder, 'templates', file);
+    if (file.endsWith('.jinja')) templates[file.replaceAll('\\', '/')] = read(folder, 'templates', file);
   }
   const configurations: Record<string, string> = {};
   for (const file of readdirSync(path.join(ROOT, folder, 'configs'))) {
@@ -84,6 +84,22 @@ describe('the examples of UVengine', () => {
       await describeModel(example('docker').model), parseConfiguration(original('docker.uvl.json')).config);
     expect(reasons.map(({ message }) => message)).toContain("The model has no feature 'Version'");
   });
+});
+
+it('reads the models that import others, and generates their products', async () => {
+  const model = 'imports\n    parts.engine as e\nfeatures\n    Car\n        mandatory\n            e.Engine\nconstraints\n    Car => e.Electric\n';
+  const imports = {
+    'parts/engine.uvl': 'imports\n    deep.fuel\nfeatures\n    Engine\n        alternative\n            Electric\n            deep.fuel.Gas\n',
+    'parts/deep/fuel.uvl': 'features\n    Gas\n',
+  };
+  await engine.worker.call('products.setImports', imports);
+  const { root } = await describeModel(model);
+  expect([...featuresOf(root)].map(({ name }) => name)).toEqual(['Car', 'e.Engine', 'e.Electric', 'e.deep.fuel.Gas']);
+  const configurations = { one: JSON.stringify({ file: 'car.uvl', config: { Car: true, 'e.Engine': true, 'e.Electric': true } }) };
+  expect(await engine.worker.call('products.generate', { model, imports, templates: { 'a.txt.jinja': "{{ Car }}{% if config['e.Electric'] %} on batteries{% endif %}" }, configurations }))
+    .toEqual({ one: { files: { 'a.txt': 'True on batteries' }, problems: [] } });
+  await engine.worker.call('products.setImports', {});
+  expect(await engine.worker.call('validateModel', model)).toMatchObject({ valid: false });
 });
 
 describe('checkConfiguration', () => {

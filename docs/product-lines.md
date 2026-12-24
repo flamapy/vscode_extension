@@ -55,4 +55,4 @@ The extension only writes in `products`, and asks before it replaces a file that
 
 Templates can run code, so products are only generated in [workspaces that you trust](https://code.visualstudio.com/docs/editor/workspace-trust).
 
-UVL files that import others are not supported.
+The model can [import others](models.md). If the folder has several `.uvl` files, the model of the product line is `model.uvl`, or else the first one that the others do not import.

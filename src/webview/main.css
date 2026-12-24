@@ -18,3 +18,9 @@ body {
   background: #fff;
   color: #111418;
 }
+
+/* The name of a feature goes to its text. */
+.graph .rd3t-node text,
+.graph .rd3t-leaf-node text {
+  cursor: pointer;
+}

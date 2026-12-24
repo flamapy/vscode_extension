@@ -7,6 +7,7 @@ import ResultProvenance from '@flamapy/web-ui/src/ResultProvenance.jsx';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { nameOfNode } from '../product/uvlTree';
 import type { FromChart, ToChart } from '../shared/charts';
 import './main.css';
 
@@ -31,13 +32,30 @@ function useDarkClass(): void {
   }, []);
 }
 
+/** The feature of the node of the graph that has an element. */
+function featureOf(element: Element): string | undefined {
+  const text = element.closest('g.rd3t-node, g.rd3t-leaf-node')?.querySelector('text[style]')?.textContent;
+  return text ? nameOfNode(text) : undefined;
+}
+
 function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
   const { kind, data } = message;
   switch (kind) {
     case 'graph': {
-      const { tree, constraints } = data as { tree: unknown; constraints: string[] };
+      const { tree, constraints, model } = data as { tree: unknown; constraints: string[]; model: string };
       return (
-        <div className="graph h-screen overflow-hidden">
+        <div
+          className="graph h-screen overflow-hidden"
+          onClick={({ target }) => {
+            const feature = (target as Element).closest('text') && featureOf(target as Element);
+            if (feature) vscode.postMessage({ type: 'open', feature });
+          }}
+          // VS Code reads the attribute after this, to decide what the menu has.
+          onContextMenuCapture={({ target, currentTarget }) => {
+            const feature = featureOf(target as Element);
+            currentTarget.dataset.vscodeContext = JSON.stringify({ flamapyFeature: Boolean(feature), feature, model, preventDefaultContextMenuItems: true });
+          }}
+        >
           <FeatureModelVisualization treeData={tree} constraints={constraints} saveFile={saveFile} />
         </div>
       );

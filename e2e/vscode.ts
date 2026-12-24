@@ -13,6 +13,7 @@ const SETTINGS = {
   // Dialogs that a test can use, and nothing over the editor.
   'files.simpleDialog.enable': true,
   'window.dialogStyle': 'custom',
+  'window.menuStyle': 'custom',
   'telemetry.telemetryLevel': 'off',
   'update.mode': 'none',
   'extensions.autoUpdate': false,

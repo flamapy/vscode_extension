@@ -11,11 +11,30 @@ async function loadProducts({ folder, wheels }) {
   await pyodide.runPythonAsync(await source.text());
 }
 
+/** Leaves the files that a model imports next to where flamapy reads it, and only those. */
+let imported = [];
+function setImports(files) {
+  const { FS } = self.flamapy.pyodide;
+  for (const file of imported) FS.unlink(file);
+  imported = [];
+  for (const [name, text] of Object.entries(files)) {
+    const file = `${FS.cwd()}/${name}`;
+    FS.mkdirTree(file.slice(0, file.lastIndexOf('/')));
+    FS.writeFile(file, text);
+    imported.push(file);
+  }
+}
+
 handleMessage = async (event) => {
   const { action, data, msgId } = event.data;
   if (!action?.startsWith('products.')) return ideActions(event);
   try {
     await flamapyReadyPromise;
+    if (action === 'products.setImports') {
+      setImports(data);
+      self.postMessage({ results: null, action, msgId });
+      return;
+    }
     productsReady ??= loadProducts(self.productAssets);
     await productsReady;
     const { pyodide } = self.flamapy;
@@ -25,6 +44,6 @@ handleMessage = async (event) => {
     );
     self.postMessage({ results: JSON.parse(results), action, msgId });
   } catch (error) {
-    self.postMessage({ error: error.message, action, msgId });
+    self.postMessage({ error: error.message || String(error), action, msgId });
   }
 };

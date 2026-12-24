@@ -53,7 +53,7 @@ Templates can run code, so products are only generated in [workspaces that you t
 ### Limits
 
 - The solvers of flamapy do not support features with several instances yet. The extension checks those configurations itself. A constraint that it cannot check (one with arithmetic, or that relates different instances) is shown as *not checked*.
-- UVL files that import others are not supported.
+- With the operations in a REST server, models that import others are not supported.
 
 ## Settings
 

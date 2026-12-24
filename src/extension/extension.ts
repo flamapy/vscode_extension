@@ -13,7 +13,9 @@ import { registerGuideCommand } from './guide';
 import { registerLanguage } from './language';
 import { Metrics } from './metrics';
 import { Models } from './models';
+import { registerGraphEditing } from './graphEditing';
 import { registerNavigation } from './navigation';
+import { registerOutline } from './outline';
 import { Operations } from './operations';
 import { ProductLine } from './productLine';
 import { Projects } from './projects';
@@ -49,7 +51,9 @@ export function activate(context: vscode.ExtensionContext): void {
     engine, reasoner, background, models, results, charts, operations,
     new Metrics(models),
     new Defects(models, background),
-    registerNavigation(projects),
+    registerNavigation(projects, models),
+    registerOutline(),
+    registerGraphEditing(),
     createStatusBar(engine, models, operations),
     registerFileCommands(context.extensionUri, engine, models),
     registerSolverCommand(engine),

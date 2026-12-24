@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 
 import { planProducts, writeProducts, type Plan, type Products } from '../product/output';
 import { registerCommand } from './commands';
+import { readImports } from './imports';
 import type { Models } from './models';
 import { CONFIGURATION, TEMPLATE, type Project, type ProjectConfiguration, type Projects } from './projects';
 import { withStop } from './run';
@@ -195,9 +196,10 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
       }
     }
     if (Object.keys(project.templates).length + project.copies.length === 0) throw new Error('The product line has no templates.');
-    const worker = this.models.workerFor(() => project.modelText);
-    const generated = (await withStop('Generating products', () => worker.stop(), () => worker.call('products.generate', {
+    const worker = this.models.workerFor(() => project.modelText, project.model);
+    const generated = (await withStop('Generating products', () => worker.stop(), async () => worker.call('products.generate', {
       model: project.modelText,
+      imports: await readImports(project.modelText, project.model),
       mapping: project.mapping,
       templates: project.templates,
       configurations: Object.fromEntries(configurations.map(({ name, text }) => [name, text])),
@@ -371,8 +373,8 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
       if (answer) await vscode.commands.executeCommand('vscode.openFolder', folder);
       return;
     }
-    await this.projects.refresh();
     await vscode.window.showTextDocument(vscode.Uri.joinPath(folder, 'model.uvl'));
+    await this.projects.refresh();
     await vscode.commands.executeCommand('flamapy.productLine.focus');
   }
 

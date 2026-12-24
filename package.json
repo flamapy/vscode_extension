@@ -461,6 +461,21 @@
         "category": "Flamapy",
         "icon": "$(diff)",
         "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.goToFeature",
+        "title": "Go to the Feature in the Model",
+        "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.addChildFeature",
+        "title": "Add a Child Feature…",
+        "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.renameFeature",
+        "title": "Rename the Feature…",
+        "category": "Flamapy"
       }
     ],
     "menus": {
@@ -677,6 +692,35 @@
         {
           "command": "flamapy.explainFeature",
           "when": "false"
+        },
+        {
+          "command": "flamapy.goToFeature",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.addChildFeature",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.renameFeature",
+          "when": "false"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "flamapy.goToFeature",
+          "when": "webviewId == 'flamapy.graph' && flamapyFeature",
+          "group": "1_feature@1"
+        },
+        {
+          "command": "flamapy.addChildFeature",
+          "when": "webviewId == 'flamapy.graph' && flamapyFeature",
+          "group": "2_feature@2"
+        },
+        {
+          "command": "flamapy.renameFeature",
+          "when": "webviewId == 'flamapy.graph' && flamapyFeature",
+          "group": "2_feature@3"
         }
       ]
     }

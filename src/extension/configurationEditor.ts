@@ -158,7 +158,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     const modelUri = await this.modelOf(document.uri);
     if (!modelUri) return;
     const draft: Draft = { modelUri, modelText: await textOf(modelUri), worker: undefined!, config: {}, automatic: new Set(), file: '', document };
-    draft.worker = this.models.workerFor(() => draft.modelText);
+    draft.worker = this.models.workerFor(() => draft.modelText, draft.modelUri);
     this.draft = draft;
     this.readDocument();
     await this.describe(draft);

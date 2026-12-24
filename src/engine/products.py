@@ -148,7 +148,10 @@ def generate(request):
 
     root = pathlib.Path(tempfile.mkdtemp())
     try:
-        (root / 'model.uvl').write_text(request['model'], encoding='utf-8')
+        for file, text in {**request.get('imports', {}), 'model.uvl': request['model']}.items():
+            path = root / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf-8')
         mapping, _ = _read_mapping(root, request.get('mapping'))
         for file, text in templates.items():
             path = root / 'templates' / file

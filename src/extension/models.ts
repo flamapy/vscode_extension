@@ -6,6 +6,8 @@ import { createAnalysisService } from '../../flamapy-ide/packages/plugin-flamapy
 import { markersFrom } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/markers';
 import type { AnalysisService, EngineWorkerService } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
 import type { Engine } from './engine';
+import { uvlNames } from '../product/uvlNames';
+import { readImports } from './imports';
 import { sharedModelWorker } from './modelWorker';
 import type { EngineSettings } from './settings';
 
@@ -29,12 +31,12 @@ export class Model {
 
   constructor(
     readonly document: vscode.TextDocument,
-    makeWorker: (text: () => string) => EngineWorkerService,
+    makeWorker: (text: () => string, uri: vscode.Uri) => EngineWorkerService,
     settings: EngineSettings,
     onError: (label: string, message: string) => void,
   ) {
     this.store.setText(document.getText(), 'vscode');
-    this.worker = makeWorker(() => this.store.getText());
+    this.worker = makeWorker(() => this.store.getText(), document.uri);
     this.analysis = createAnalysisService({ worker: this.worker, documents: this.store, settings, onError });
     this.analysis.setSelectedSolver(settings.solver);
   }
@@ -80,7 +82,8 @@ export class Models implements vscode.Disposable {
   private readonly subscriptions: Array<vscode.Disposable | IdeDisposable> = [this.problems];
   private readonly activeEmitter = new vscode.EventEmitter<Model | undefined>();
   private readonly validationEmitter = new vscode.EventEmitter<Model>();
-  private readonly makeWorker: (text: () => string) => EngineWorkerService;
+  private readonly makeWorker: (text: () => string, uri?: vscode.Uri) => EngineWorkerService;
+  private importTimer: NodeJS.Timeout | undefined;
   active: Model | undefined;
 
   readonly onDidChangeActive = this.activeEmitter.event;
@@ -91,14 +94,18 @@ export class Models implements vscode.Disposable {
     private readonly engine: Engine,
     private readonly settings: EngineSettings,
   ) {
-    this.makeWorker = sharedModelWorker(engine.worker);
+    this.makeWorker = sharedModelWorker(engine.worker, readImports);
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.uvl');
     this.subscriptions.push(
       this.activeEmitter,
+      watcher, watcher.onDidChange((uri) => this.importChanged(uri)), watcher.onDidCreate((uri) => this.importChanged(uri)), watcher.onDidDelete((uri) => this.importChanged(uri)),
       this.validationEmitter,
       vscode.workspace.onDidOpenTextDocument((document) => void this.add(document)),
       vscode.workspace.onDidCloseTextDocument((document) => this.remove(document)),
       vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
-        if (contentChanges.length > 0) this.open.get(document)?.changed();
+        if (contentChanges.length === 0) return;
+        this.open.get(document)?.changed();
+        if (document.languageId === 'uvl') this.importChanged(document.uri);
       }),
       vscode.window.onDidChangeActiveTextEditor((editor) => this.activate(editor?.document)),
       engine.worker.onStateChange(() => {
@@ -151,6 +158,17 @@ export class Models implements vscode.Disposable {
     return model;
   }
 
+  /** The open models that import others are read again when one of the others changes. */
+  private importChanged(uri: vscode.Uri): void {
+    clearTimeout(this.importTimer);
+    this.importTimer = setTimeout(() => {
+      for (const model of this.open.values()) {
+        const isOther = model.uri.toString() !== uri.toString();
+        if (isOther && uvlNames(model.store.getText()).imports.length > 0) void model.analysis.validateNow();
+      }
+    }, VALIDATE_AFTER_MS);
+  }
+
   private remove(document: vscode.TextDocument): void {
     const model = this.open.get(document);
     if (!model) return;
@@ -181,9 +199,9 @@ export class Models implements vscode.Disposable {
     }));
   }
 
-  /** The engine with the model that `text` returns, for a model that is not open. */
-  workerFor(text: () => string): EngineWorkerService {
-    return this.makeWorker(text);
+  /** The engine with the model that `text` returns, for a model that is not open. `uri` is for what it imports. */
+  workerFor(text: () => string, uri: vscode.Uri): EngineWorkerService {
+    return this.makeWorker(text, uri);
   }
 
   /** How many problems the active model has. */
@@ -192,6 +210,7 @@ export class Models implements vscode.Disposable {
   }
 
   dispose(): void {
+    clearTimeout(this.importTimer);
     for (const model of this.open.values()) model.dispose();
     for (const subscription of this.subscriptions) subscription.dispose();
   }

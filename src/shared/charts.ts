@@ -8,4 +8,6 @@ export type ToChart =
 
 export type FromChart =
   | { type: 'ready' }
+  /** The name of a feature was clicked in the graph. */
+  | { type: 'open'; feature: string }
   | { type: 'save'; name: string; data: Uint8Array };

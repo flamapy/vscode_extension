@@ -6,8 +6,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '*.e2e.ts', // *.test.ts are vitest's
-  timeout: 90_000, // each test starts VS Code and the engine
-  expect: { timeout: 10_000 },
+  timeout: process.env.CI ? 150_000 : 90_000, // each test starts VS Code and the engine
+  // The machines of GitHub need more to start the threads of Python.
+  expect: { timeout: process.env.CI ? 30_000 : 10_000 },
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
   retries: process.env.CI ? 1 : 0, // the machines of GitHub are slow at times

@@ -37,7 +37,7 @@ export function registerCompareCommand(models: Models, results: Results, reasone
     await projects.refresh();
     const project = projects.all.find((other) => other.model.toString() === model.uri.toString());
     const { text, broken } = await withStop(title, () => (worker.stop(), reasoner.stop()), async () => {
-      const oldWorker = models.workerFor(() => old);
+      const oldWorker = models.workerFor(() => old, model.uri);
       const before = await describeModel(oldWorker).catch((error: Error) => {
         throw new Error(`The older version cannot be compared: ${error.message}`);
       });

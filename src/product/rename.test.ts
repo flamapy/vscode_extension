@@ -55,6 +55,31 @@ constraints
   expect(apply(MODEL, inModel(MODEL, 'HD', 'or'))).toContain('            "or"\n');
 });
 
+it('finds the features of the imported models', () => {
+  const text = `imports
+    parts.engine as e
+    wheels
+    a.b
+features
+    Car
+        mandatory
+            e.Engine {Price 2}
+            wheels.Wheels
+            Radio
+constraints
+    Radio => e.Electric & e.fuel.Diesel.Price > 2 & Radio.Price > 1
+    a.b.C | other.D
+`;
+  const { uses, imports, constraints } = uvlNames(text);
+  expect(imports.map(({ prefix, file }) => [prefix, file])).toEqual([['e', 'parts/engine.uvl'], ['wheels', 'wheels.uvl'], ['a.b', 'a/b.uvl']]);
+  expect(uses.filter(({ declaration }) => declaration).map(({ name }) => name)).toEqual(['Car', 'e.Engine', 'wheels.Wheels', 'Radio']);
+  expect([...constraints[0]!.features]).toEqual(['Radio', 'e.Electric', 'e.fuel', 'e.fuel.Diesel', 'e.fuel.Diesel.Price']);
+  expect([...constraints[1]!.features]).toEqual(['a.b.C']);
+  expect(apply(text, inModel(text, 'e.Electric', 'On batteries'))).toContain('Radio => e."On batteries" & e.fuel');
+  expect(apply(text, inModel(text, 'e.Engine', 'Motor'))).toContain('            e.Motor {Price 2}');
+  expect(uvlNames('imports\n    ../../secret\nfeatures\n    A\n').imports).toEqual([]);
+});
+
 it('renames in the configurations, in every instance', () => {
   const text = '{"config": {"GPS": true, "Name": "GPS", "S": [{"GPS" : 1}], "GPS2": false}}';
   expect(apply(text, inConfiguration(text, 'GPS', 'Nav'))).toBe('{"config": {"Nav": true, "Name": "GPS", "S": [{"Nav" : 1}], "GPS2": false}}');

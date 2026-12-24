@@ -8,6 +8,7 @@ export interface Place {
   newText: string;
 }
 
+/** `newName` is without the prefix that `name` may have. */
 export function inModel(text: string, name: string, newName = name): Place[] {
   return uvlNames(text).uses.filter((use) => use.name === name).map(({ start, end }) => ({ start, end, newText: uvlName(newName) }));
 }

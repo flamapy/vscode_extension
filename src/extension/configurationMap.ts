@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 
 import { mapRows } from '../product/usage';
-import { uvlNames } from '../product/uvlNames';
 import { registerCommand } from './commands';
+import { openFeature } from './imports';
 import type { Project, Projects } from './projects';
 import { escapeHtml } from './resultHtml';
 
@@ -47,10 +47,7 @@ export class ConfigurationMap implements vscode.Disposable {
         const uri = current.configurations[configuration]?.uri;
         if (uri) await vscode.commands.executeCommand('flamapy.editConfiguration', uri);
       } else if (feature !== undefined) {
-        const document = await vscode.workspace.openTextDocument(current.model);
-        const use = uvlNames(document.getText()).uses.find(({ name, declaration }) => declaration && name === feature);
-        const selection = use && new vscode.Range(document.positionAt(use.start), document.positionAt(use.end));
-        await vscode.window.showTextDocument(document, { selection });
+        await openFeature(current.model, feature);
       }
     });
     panel.webview.html = pageHtml(tableHtml(project));

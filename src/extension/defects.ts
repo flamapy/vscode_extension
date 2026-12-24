@@ -2,12 +2,15 @@ import * as vscode from 'vscode';
 
 import { defectText, type Defect } from '../product/reasoning';
 import type { ModelDescription } from '../product/model';
-import { uvlNames, type UvlNames } from '../product/uvlNames';
+import { importOf, uvlNames, type UvlNames } from '../product/uvlNames';
+import { makeMandatory } from '../product/uvlTree';
 import type { Model, Models } from './models';
+import { editOf } from './outline';
 import { describeModel } from './projects';
 import type { Reasoner } from './reasoner';
 
 const REDUNDANT = 'redundant-constraint';
+const FALSE_OPTIONAL = 'false-optional';
 /** After the validation: the features that someone is writing are often defects for a moment. */
 const WAIT_MS = 500;
 
@@ -58,12 +61,26 @@ export class Defects implements vscode.CodeActionProvider, vscode.Disposable {
         diagnostic.code = REDUNDANT;
         diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
       }
+      // Of a feature of another file, the change would be there.
+      if (defect.kind === 'falseOptional' && !importOf(names.imports, defect.feature)) diagnostic.code = FALSE_OPTIONAL;
       return [diagnostic];
     }));
   }
 
   provideCodeActions(document: vscode.TextDocument, _: vscode.Range, { diagnostics }: vscode.CodeActionContext): vscode.CodeAction[] {
-    return diagnostics.filter(({ code }) => code === REDUNDANT).flatMap((diagnostic) => {
+    return diagnostics.flatMap((diagnostic) => {
+      if (diagnostic.code === FALSE_OPTIONAL) {
+        const text = document.getText();
+        const at = document.offsetAt(diagnostic.range.start);
+        const feature = uvlNames(text).uses.find(({ start, declaration }) => declaration && start === at)?.name;
+        const places = feature ? makeMandatory(text, feature) : [];
+        if (places.length === 0) return []; // in a group of another kind there is no simple change
+        const action = new vscode.CodeAction(`Make '${feature}' mandatory`, vscode.CodeActionKind.QuickFix);
+        action.diagnostics = [diagnostic];
+        action.edit = editOf(document, places);
+        return [action];
+      }
+      if (diagnostic.code !== REDUNDANT) return [];
       const { start, end } = diagnostic.range;
       const before = document.lineAt(start.line).text.slice(0, start.character);
       const after = document.lineAt(end.line).text.slice(end.character);
@@ -97,7 +114,12 @@ function linesOf(document: vscode.TextDocument, { start, end }: vscode.Range): v
 }
 
 function placeOf(defect: Defect, { constraints }: ModelDescription, names: UvlNames): { start: number; end: number } | undefined {
-  if (defect.kind !== 'redundant') return names.uses.find(({ name, declaration }) => declaration && name === defect.feature);
+  if (defect.kind !== 'redundant') {
+    const declared = names.uses.filter(({ declaration }) => declaration);
+    // One inside of an imported model is shown where this one uses it.
+    const from = importOf(names.imports, defect.feature);
+    return declared.find(({ name }) => name === defect.feature) ?? (from && declared.find(({ name }) => importOf(names.imports, name) === from));
+  }
   if (names.constraints.length === constraints.length) return names.constraints[defect.constraint];
   // There are others in the attributes of the features. Only when it is clear which one it is.
   const { features } = constraints[defect.constraint]!;

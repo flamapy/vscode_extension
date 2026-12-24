@@ -34,8 +34,9 @@ export function registerBulkCommands(models: Models, projects: Projects, reasone
     const most = way === 'never' || way === 'always' ? 100 : await askNumber(way);
     if (!most) return;
 
-    const worker = models.workerFor(() => project.modelText);
-    const { configs, impossible = [] } = await withStop('Creating configurations', () => (worker.stop(), reasoner.stop()), () => make(way, most, project, description, worker, reasoner.ask));
+    const worker = models.workerFor(() => project.modelText, project.model);
+    const { configs, impossible = [] } = await withStop('Creating configurations', () => (worker.stop(), reasoner.stop()), async () =>
+      make(way, most, description, worker, reasoner.ask, await projects.usageOf(project)));
     const { fresh, chosen } = await writeNewConfigurations(
       projects, project, configs, way === 'never' || way === 'features' ? 'features' : way === 'always' ? 'without' : way, most);
     const quoted = impossible.map((name) => `'${name}'`).join(', ');
@@ -120,7 +121,7 @@ async function askNumber(way: Way): Promise<number | undefined> {
   return answer === undefined ? undefined : Number(answer);
 }
 
-async function make(way: Way, most: number, project: Project, model: ModelDescription, worker: EngineWorkerService, reasoning: Reasoner['ask']): Promise<Made> {
+async function make(way: Way, most: number, model: ModelDescription, worker: EngineWorkerService, reasoning: Reasoner['ask'], usage: Project['usage']): Promise<Made> {
   const run = async (method: string, args: object) => (await worker.call('executeFacadeOperation', { method, args, asView: true })) as { result: string };
   const operation = async (method: string, args: object): Promise<Made> => {
     const view = JSON.parse((await run(method, args)).result) as OperationResult;
@@ -129,12 +130,12 @@ async function make(way: Way, most: number, project: Project, model: ModelDescri
   };
   switch (way) {
     case 'never':
-      return reasoning.cover(model, project.usage?.never ?? [], most);
+      return reasoning.cover(model, usage?.never ?? [], most);
     case 'features':
       return reasoning.cover(model, [...featuresOf(model.root)].map(({ name }) => name), most + 1);
     case 'always': {
       const configs: Values[] = [];
-      let rest = project.usage?.always ?? [];
+      let rest = usage?.always ?? [];
       while (rest.length > 0 && configs.length < most) {
         const { config, dropped } = await reasoning.complete(model, Object.fromEntries(rest.map((name) => [name, false])), { defaults: true });
         if (dropped.length === rest.length) return { configs, impossible: rest };

@@ -49,3 +49,21 @@ it('refuses a model that is not valid, and loads it again after a restart', asyn
   await a.call('x');
   expect(calls).toEqual(['validateModel', 'x']);
 });
+
+it('gives the engine the imported files, and loads the model again when one changes', async () => {
+  const { calls, worker } = fakeEngine();
+  let imported = 'one';
+  const forModel = sharedModelWorker(worker, (text, folder: string) => (text === 'a' ? Promise.resolve({ [`${folder}.uvl`]: imported }) : undefined));
+  const a = forModel(() => 'a', 'x');
+  await a.call('validateModel', 'a');
+  expect(await a.call('one')).toBe('one of a');
+  await forModel(() => 'b', 'x').call('two');
+  imported = 'other';
+  await a.call('three');
+  await a.call('four');
+  imported = 'again';
+  await a.call('five');
+  expect(calls).toEqual([
+    'products.setImports', 'validateModel', 'one', 'validateModel', 'two',
+    'products.setImports', 'validateModel', 'three', 'four', 'products.setImports', 'validateModel', 'five']);
+});

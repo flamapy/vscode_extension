@@ -4,7 +4,7 @@ One page for each part of the extension. Every command is in the Command Palette
 
 | Page | What it is about |
 |---|---|
-| [Models](models.md) | Problems while you type, dead features and other defects, completion, go to definition, renaming a feature everywhere |
+| [Models](models.md) | Problems while you type, dead features and other defects, quick fixes, completion, editing from the graph, renaming a feature everywhere, models in several files |
 | [Analysis](analysis.md) | Operations, solvers, stopping a long operation, the graph, the charts and the metrics |
 | [Comparing versions](comparing.md) | What a change of the model does to the products |
 | [Configurations](configurations.md) | The configuration editor: what your decisions imply, why, conflicts, numbers and instances |
