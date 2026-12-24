@@ -3,8 +3,6 @@ import type { EngineWorkerService, ValidationResult } from '../../flamapy-ide/pa
 // These do not read the model that the engine has loaded.
 const WITHOUT_MODEL = new Set([
   'importModel', 'getMetricNames', 'getPluginCatalog', 'installPlugin', 'answerQuestion', 'undoAnswer',
-  // These get the description of the model.
-  'products.propagate', 'products.explain', 'products.complete', 'products.cover', 'products.defects', 'products.compare',
 ]);
 
 /**

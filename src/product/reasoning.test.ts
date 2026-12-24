@@ -3,23 +3,25 @@ import { createPluginSettings } from '@flamapy/ide-plugin-api';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createEngine, type Engine } from '../extension/engine';
+import { Reasoner } from '../extension/reasoner';
 import { checkConfiguration } from './check';
 import { featuresOf, type ModelDescription, type Values } from './model';
 
 // Against every configuration of small models. The built engine: npm run build first.
 let engine: Engine;
+const reasoner = new Reasoner(path.resolve(__dirname, '../../dist'));
 beforeAll(async () => {
   engine = createEngine(path.resolve(__dirname, '../../dist'), createPluginSettings('test', { getItem: () => null, setItem: () => {} }));
   await new Promise<void>((resolve) => {
     engine.worker.onStateChange(() => engine.worker.isLoaded && resolve());
   });
 });
-afterAll(() => engine?.dispose());
+afterAll(() => (engine?.dispose(), reasoner.dispose()));
 
-const call = (action: string, data?: unknown) => engine.worker.call(`products.${action}`, data) as Promise<any>;
+const call = (action: string, data: any) => (reasoner as any).call(action, data) as Promise<any>;
 async function describeModel(text: string): Promise<ModelDescription> {
   expect(await engine.worker.call('validateModel', text)).toMatchObject({ valid: true });
-  return call('describeModel');
+  return engine.worker.call('products.describeModel') as Promise<ModelDescription>;
 }
 
 let seed = 7;
@@ -70,7 +72,8 @@ describe('against every product of random models', () => {
       const decisions: Values = {};
       for (let j = random(4); j > 0; j--) decisions['BCDEFGH'[random(7)]!] = random(3) > 0;
       const left = has(all, decisions);
-      const { scopes: [scope], left: count } = await call('propagate', { model, config: decisions });
+      const [scope] = await call('propagate', { model, config: decisions });
+      const count = await call('count', { model, config: decisions });
       if (left.length === 0) {
         conflicts += 1;
         // The features of the conflict cannot be together, whatever the others are.
@@ -181,8 +184,8 @@ describe('features with several instances', () => {
   it('treats each one as a configuration', async () => {
     const model = await describeModel(SHOP);
     const config = { Service: [{ Web: true }, { Mail: true, Web: true }] };
-    const { scopes, left } = await call('propagate', { model, config });
-    expect(left).toBeNull();
+    const scopes = await call('propagate', { model, config });
+    expect(await call('count', { model, config })).toBeNull();
     expect(scopes[1]).toMatchObject({ path: ['Service', 0], selected: ['Kind', 'Secure'], deselected: ['Mail', 'Never'], conflict: null });
     expect(scopes[2].conflict.features.sort()).toEqual(['Mail', 'Web']);
     expect(await call('explain', { model, config, path: ['Service', 0], feature: 'Secure', selected: true }))
@@ -220,9 +223,17 @@ it('answers in time with a large model', async () => {
   const names = Array.from({ length: 2000 }, (_, i) => `F${i}`);
   const constraints = Array.from({ length: 800 }, () => `    ${names[random(2000)]} => ${names[random(2000)]} | ${names[random(2000)]}`);
   const model = await describeModel(`features\n    A\n        optional\n${names.map((name) => `            ${name}`).join('\n')}\nconstraints\n${constraints.join('\n')}\n`);
-  for (const [action, most] of [['defects', 4000], ['propagate', 2500], ['propagate', 2500]] as const) {
+  for (const [action, most] of [['defects', 4000], ['propagate', 1500], ['propagate', 500]] as const) {
     const start = Date.now();
     await call(action, { model, config: { F1: true } });
     expect(Date.now() - start).toBeLessThan(most);
   }
+});
+
+it('can be stopped, and answers again', async () => {
+  const model = await describeModel(SHOP);
+  const asked = call('defects', { model });
+  reasoner.stop();
+  await expect(asked).rejects.toThrow('interrupted');
+  expect((await call('defects', { model })).complete).toBe(true);
 });

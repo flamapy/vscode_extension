@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
 
-import { defectText, reasoningWith, type Defect } from '../product/reasoning';
+import { defectText, type Defect } from '../product/reasoning';
 import type { ModelDescription } from '../product/model';
 import { uvlNames, type UvlNames } from '../product/uvlNames';
 import type { Model, Models } from './models';
 import { describeModel } from './projects';
+import type { Reasoner } from './reasoner';
 
 const REDUNDANT = 'redundant-constraint';
 /** After the validation: the features that someone is writing are often defects for a moment. */
@@ -16,7 +17,7 @@ export class Defects implements vscode.CodeActionProvider, vscode.Disposable {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly subscriptions: vscode.Disposable[];
 
-  constructor(private readonly models: Models) {
+  constructor(private readonly models: Models, private readonly reasoner: Reasoner) {
     this.subscriptions = [
       this.problems,
       models.onDidValidate((model) => this.later(model)),
@@ -44,7 +45,7 @@ export class Defects implements vscode.CodeActionProvider, vscode.Disposable {
     const isOld = () => model.document.isClosed || model.store.getText() !== text;
     if (isOld()) return;
     const description = await describeModel(model.worker);
-    const { defects } = await reasoningWith(model.worker).defects(description);
+    const { defects } = await this.reasoner.ask.defects(description);
     if (isOld() || !this.models.get(model.uri)) return;
     const names = uvlNames(text);
     this.problems.set(model.uri, defects.flatMap((defect) => {

@@ -5,7 +5,7 @@ import { build, context } from "esbuild";
 const path = (relative) => fileURLToPath(new URL(`../${relative}`, import.meta.url));
 
 const options = {
-  entryPoints: { extension: path("src/extension/extension.ts"), engine: path("src/engine/worker.ts") },
+  entryPoints: { extension: path("src/extension/extension.ts"), engine: path("src/engine/worker.ts"), reasoner: path("src/engine/reasoner.ts") },
   outdir: path("dist"),
   bundle: true,
   platform: "node",

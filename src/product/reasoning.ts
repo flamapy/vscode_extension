@@ -15,9 +15,10 @@ export interface Scope {
   deselected: string[];
   conflict: Why | null;
 }
-export interface Propagation {
-  scopes: Scope[];
-  left: { number: number; exact: boolean } | null;
+/** How many configurations have some decisions. */
+export interface Left {
+  number: number;
+  exact: boolean;
 }
 
 export interface Completed {
@@ -39,13 +40,15 @@ export interface Comparison {
   notes: string[];
 }
 
-type Call = (action: string, data?: unknown) => Promise<unknown>;
+type Call = (action: string, data: unknown) => Promise<unknown>;
 
 /** The questions, on an engine. */
-export function reasoningWith({ call }: { call: Call }) {
-  const ask = <T>(name: string, request: unknown) => call(`products.${name}`, request) as Promise<T>;
+export function reasoningWith(call: Call) {
+  const ask = <T>(name: string, request: unknown) => call(name, request) as Promise<T>;
   return {
-    propagate: (model: ModelDescription, config: Values) => ask<Propagation>('propagate', { model, config }),
+    propagate: (model: ModelDescription, config: Values) => ask<Scope[]>('propagate', { model, config }),
+    /** Null when it is not easy to know. */
+    count: (model: ModelDescription, config: Values) => ask<Left | null>('count', { model, config }),
     explain: (model: ModelDescription, config: Values, path: Path, feature: string, selected: boolean) =>
       ask<Why | null>('explain', { model, config, path, feature, selected }),
     /** A whole configuration, or only without the decisions in conflict. */
@@ -57,6 +60,7 @@ export function reasoningWith({ call }: { call: Call }) {
     compare: (old: ModelDescription, now: ModelDescription) => ask<Comparison>('compare', { old, new: now }),
   };
 }
+export type Reasoning = ReturnType<typeof reasoningWith>;
 
 const quoted = (names: string[]) => names.map((name) => `'${name}'`).join(names.length === 2 ? ' and ' : ', ');
 

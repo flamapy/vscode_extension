@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
 
-import { comparisonText, reasoningWith } from '../product/reasoning';
+import { comparisonText } from '../product/reasoning';
 import { registerCommand } from './commands';
 import type { Models } from './models';
 import { describeModel } from './projects';
+import type { Reasoner } from './reasoner';
 import type { Results } from './results';
 import { withStop } from './run';
 
@@ -13,7 +14,7 @@ interface GitApi {
 }
 
 /** Says what a change of the model does to the products. */
-export function registerCompareCommand(models: Models, results: Results): vscode.Disposable {
+export function registerCompareCommand(models: Models, results: Results, reasoner: Reasoner): vscode.Disposable {
   return registerCommand('compareModels', async () => {
     const model = models.require();
     await model.requireValid();
@@ -31,11 +32,11 @@ export function registerCompareCommand(models: Models, results: Results): vscode
     if (!choice || old === undefined) return;
     const title = `Compared with ${choice.label === 'Another model…' ? 'another model' : choice.label.toLowerCase()}`;
     const { worker } = model;
-    const text = await withStop(title, () => worker.stop(), async () => {
+    const text = await withStop(title, () => (worker.stop(), reasoner.stop()), async () => {
       const before = await describeModel(models.workerFor(() => old)).catch((error: Error) => {
         throw new Error(`The older version cannot be compared: ${error.message}`);
       });
-      return comparisonText(await reasoningWith(worker).compare(before, await describeModel(worker)));
+      return comparisonText(await reasoner.ask.compare(before, await describeModel(worker)));
     });
     await results.show(title, text);
   });

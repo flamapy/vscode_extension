@@ -32,9 +32,11 @@ export interface Check {
 
 export function checkConfiguration(model: ModelDescription, config: Values): Check {
   const plain = [...featuresOf(model.root)].every((feature) => !feature.instances);
-  const unchecked = model.constraints.filter(
-    (constraint) => constraint.formula === null || !sameInstance(model.root, constraint) || hasUnknown(constraint.formula));
-  const checked = model.constraints.filter((constraint) => !unchecked.includes(constraint));
+  const instances = instancesIn(model.root);
+  const canCheck = (constraint: Constraint) => !hasUnknown(constraint.formula)
+    && instances.some((names) => constraint.features.every((name) => names.has(name)));
+  const unchecked = model.constraints.filter((constraint) => !canCheck(constraint));
+  const checked = model.constraints.filter(canCheck);
   const reasons: Reason[] = [];
   const complete = checkInstance(model.root, config, checked, reasons, '');
   return { config: complete, reasons, unchecked, plain };
@@ -58,11 +60,9 @@ function repeatedIn(root: Feature): Feature[] {
   return [...ofInstance(root)].filter((feature) => feature !== root && feature.instances);
 }
 
-/** Whether a constraint is about the features of one instance, and not of several levels. */
-function sameInstance(root: Feature, constraint: Constraint): boolean {
-  const names = new Set([...ofInstance(root)].map((feature) => feature.name));
-  return constraint.features.every((name) => names.has(name))
-    || repeatedIn(root).some((feature) => sameInstance(feature, constraint));
+/** The names of each instance: a constraint is checked when it is about one, and not several levels. */
+function instancesIn(root: Feature): Array<Set<string>> {
+  return [new Set([...ofInstance(root)].map((feature) => feature.name)), ...repeatedIn(root).flatMap(instancesIn)];
 }
 
 /** Checks `values`, the configuration of an instance of `root`, and returns it completed. */

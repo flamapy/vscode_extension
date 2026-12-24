@@ -5,11 +5,11 @@ import * as vscode from 'vscode';
 import type { EngineWorkerService } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
 import { checkConfiguration } from '../product/check';
 import { configurationText, featuresOf, type ModelDescription, type Values } from '../product/model';
-import { reasoningWith } from '../product/reasoning';
 import { freeNames, signature } from '../product/usage';
 import { registerCommand } from './commands';
 import type { Models } from './models';
 import { ALWAYS_USED, CONFIGURATION, NEVER_USED, type Project, type Projects } from './projects';
+import type { Reasoner } from './reasoner';
 import { withStop } from './run';
 
 type Way = 'never' | 'always' | 'features' | 'pairs' | 'triples' | 'random' | 'all';
@@ -23,7 +23,7 @@ interface Made {
 const MOST = 1000;
 
 /** Creates many configurations at once, for the products to test. */
-export function registerBulkCommands(models: Models, projects: Projects, pickProject: (item?: unknown) => Promise<Project | undefined>): vscode.Disposable {
+export function registerBulkCommands(models: Models, projects: Projects, reasoner: Reasoner, pickProject: (item?: unknown) => Promise<Project | undefined>): vscode.Disposable {
   async function create(item?: unknown, asked?: Way): Promise<void> {
     const project = await pickProject(item);
     if (!project) return;
@@ -35,7 +35,7 @@ export function registerBulkCommands(models: Models, projects: Projects, pickPro
     if (!most) return;
 
     const worker = models.workerFor(() => project.modelText);
-    const { configs, impossible = [] } = await withStop('Creating configurations', () => worker.stop(), () => make(way, most, project, description, worker));
+    const { configs, impossible = [] } = await withStop('Creating configurations', () => (worker.stop(), reasoner.stop()), () => make(way, most, project, description, worker, reasoner.ask));
     const known = new Set(project.configurations.map(({ check }) => check && signature(check.config)));
     const fresh: Values[] = [];
     for (const config of configs) {
@@ -111,8 +111,7 @@ async function askNumber(way: Way): Promise<number | undefined> {
   return answer === undefined ? undefined : Number(answer);
 }
 
-async function make(way: Way, most: number, project: Project, model: ModelDescription, worker: EngineWorkerService): Promise<Made> {
-  const reasoning = reasoningWith(worker);
+async function make(way: Way, most: number, project: Project, model: ModelDescription, worker: EngineWorkerService, reasoning: Reasoner['ask']): Promise<Made> {
   const run = async (method: string, args: object) => (await worker.call('executeFacadeOperation', { method, args, asView: true })) as { result: string };
   const operation = async (method: string, args: object): Promise<Made> => {
     const view = JSON.parse((await run(method, args)).result) as OperationResult;

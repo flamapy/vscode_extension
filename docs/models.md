@@ -38,7 +38,7 @@ Each one says why: the constraints and groups that are the reason. For example, 
 It is enough to change one of the reasons.
 
 - Of the features below a dead one only the dead one is shown.
-- The search stops after about two seconds, so with a very large model some defects may be missing. The operations of [Analysis](analysis.md) have no limit.
+- The search stops after about ten seconds, so with a very large model some defects may be missing. The operations of [Analysis](analysis.md) have no limit.
 - Constraints with arithmetic, or that relate different instances of a feature, are not taken into account. A defect that is shown is always true, but there may be others.
 - To turn it off: the setting `flamapy.modelDefects`.
 

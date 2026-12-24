@@ -17,6 +17,7 @@ import { registerNavigation } from './navigation';
 import { Operations } from './operations';
 import { ProductLine } from './productLine';
 import { Projects } from './projects';
+import { Reasoner } from './reasoner';
 import { Results } from './results';
 import { EngineSettings } from './settings';
 import { registerSolverCommand } from './solvers';
@@ -30,19 +31,22 @@ export function activate(context: vscode.ExtensionContext): void {
   const results = new Results();
   const charts = new Charts(context.extensionUri, engine, models, results, settings);
   const operations = new Operations(engine, models, results, settings);
-  const projects = new Projects(models);
+  const reasoner = new Reasoner(path.join(context.extensionPath, 'dist'));
+  // The defects and the use of the features may take seconds: the editor does not wait for them.
+  const background = new Reasoner(path.join(context.extensionPath, 'dist'));
+  const projects = new Projects(models, background);
   const productLine = new ProductLine(context.extensionUri, models, projects);
   const pickProject = (item?: unknown) => productLine.pickProject(item as Parameters<ProductLine['pickProject']>[0]);
   context.subscriptions.push(
     projects,
-    new ConfigurationEditor(models, projects, results),
+    new ConfigurationEditor(models, projects, results, reasoner),
     productLine,
-    registerBulkCommands(models, projects, pickProject),
+    registerBulkCommands(models, projects, reasoner, pickProject),
     new ConfigurationMap(projects, pickProject),
-    registerCompareCommand(models, results),
-    engine, models, results, charts, operations,
+    registerCompareCommand(models, results, reasoner),
+    engine, reasoner, background, models, results, charts, operations,
     new Metrics(models),
-    new Defects(models),
+    new Defects(models, background),
     registerNavigation(projects),
     createStatusBar(engine, models, operations),
     registerFileCommands(context.extensionUri, engine, models),

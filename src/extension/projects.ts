@@ -5,10 +5,10 @@ import type { EngineWorkerService } from '../../flamapy-ide/packages/plugin-flam
 import { checkConfiguration, type Check } from '../product/check';
 import { lineOf } from '../product/edit';
 import { featuresOf, parseConfiguration, type ModelDescription, type Values } from '../product/model';
-import { reasoningWith } from '../product/reasoning';
 import { usageOf } from '../product/usage';
 import { uvlNames } from '../product/uvlNames';
 import type { Models } from './models';
+import type { Reasoner } from './reasoner';
 
 // A product line is a folder with a model (.uvl) next to the folders `configs` and `templates`,
 // and maybe a mapping.csv and the generated `products`.
@@ -113,7 +113,7 @@ export class Projects implements vscode.Disposable {
   /** The last answers about the use of the features, by folder. */
   private readonly usages = new Map<string, { key: string; usage: Project['usage'] }>();
 
-  constructor(private readonly models: Models) {
+  constructor(private readonly models: Models, private readonly reasoner: Reasoner) {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*');
     const onFile = (uri: vscode.Uri) => this.isRelevant(uri) && this.later();
     this.subscriptions = [
@@ -220,7 +220,7 @@ export class Projects implements vscode.Disposable {
         configuration.problem = (error as Error).message;
       }
     }
-    project.usage = await this.usage(project, project.description, worker).catch(() => undefined);
+    project.usage = await this.usage(project, project.description).catch(() => undefined);
     try {
       project.trace = (await worker.call('products.trace', {
         features: [...featuresOf(project.description.root)].map(({ name }) => name),
@@ -233,14 +233,14 @@ export class Projects implements vscode.Disposable {
     return project;
   }
 
-  private async usage({ folder, configurations }: Project, description: ModelDescription, worker: EngineWorkerService): Promise<Project['usage']> {
+  private async usage({ folder, configurations }: Project, description: ModelDescription): Promise<Project['usage']> {
     const configs = configurations.flatMap(({ check: result }) => (result && result.state !== 'invalid' ? [result.config] : []));
     if (configs.length === 0) return undefined;
     const key = JSON.stringify([description, configs]);
     const known = this.usages.get(folder.toString());
     if (known?.key === key) return known.usage;
-    const reasoning = reasoningWith(worker);
-    const { scopes } = await reasoning.propagate(description, {});
+    const reasoning = this.reasoner.ask;
+    const scopes = await reasoning.propagate(description, {});
     const { never, always } = usageOf(description, configs, new Set(scopes[0]!.selected));
     // The dead features are a problem of the model, not of the configurations.
     const { impossible } = never.length ? await reasoning.cover(description, never, 100) : { impossible: [] as string[] };

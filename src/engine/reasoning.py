@@ -42,6 +42,12 @@ class Scope:
                 if self.root['name'] in constraint['features'] and len(constraint['features']) == 1 and root.get('instances'):
                     continue  # about the feature itself: it is of the scope above
                 self._rule(self._formula(constraint['formula']), constraint['text'], index)
+        # One literal for all the rules of the tree, and one for all the rules: with thousands of
+        # assumptions a question is slow. Each rule on its own is only for the reasons.
+        self.tree, self.all = self._new(), self._new()
+        self.solver.add_clause([-self.all, self.tree])
+        for literal, _, constraint in self.rules:
+            self.solver.add_clause([-(self.tree if constraint is None else self.all), literal])
 
     def _collect(self, feature, parent=None):
         self.features[feature['name']] = feature
@@ -138,8 +144,8 @@ class Scope:
 
     # --- Questions ---
 
-    def assumptions(self, without=None):
-        return [literal for literal, _, constraint in self.rules if without is None or constraint != without]
+    def assumptions(self):
+        return [literal for literal, _, _ in self.rules]
 
     def solve(self, assumptions):
         """True, False, or None when it is too hard."""
@@ -186,12 +192,21 @@ class Scope:
         if answer is not True:
             return None if answer is False else {}
         first = self.selected()
-        free = {}
+        free, last = {}, {}
         for name in names:
             literal = self.variable(name)
             free[name] = literal if literal in first else -literal
-        result = {}
+        # What the solver gets without searching.
+        _, implied = self.solver.propagate(assumptions=assumptions)
+        implied = set(implied or [])
+        result = {name: literal > 0 for name, literal in free.items() if literal in implied}
+        for name in result:
+            del free[name]
         while free and time.monotonic() < limit:
+            # The solver tries these values first, so each solution frees as many as it can.
+            if last != free.keys():
+                self.solver.set_phases([-literal for literal in free.values()])
+                last = free.keys()
             name, literal = next(iter(free.items()))
             del free[name]
             answer = self.solve([*assumptions, -literal])
@@ -252,20 +267,19 @@ def _instances(scope, values, path):
 
 def propagate(request):
     """What the decisions of a configuration imply, for each of its instances:
-    [{path, selected, deselected, conflict: {features, reasons} or None}], and how many
-    configurations are left when that is easy to know."""
+    [{path, selected, deselected, conflict: {features, reasons} or None}]."""
     model, limit = _model(request['model']), time.monotonic() + request.get('seconds', 1)
     results = []
 
     def visit(feature, values, path):
         scope = model.scope(feature)
         decided = scope.decisions(values)
-        assumptions = scope.assumptions() + list(decided.values())
+        assumptions = [scope.all, *decided.values()]
         open_names = [name for name in scope.features if name not in decided and name != feature['name']]
         forced = scope.forced(assumptions, open_names, limit)
         result = {'path': path, 'selected': [], 'deselected': [], 'conflict': None}
         if forced is None:
-            scope.solve(assumptions)
+            scope.solve(scope.assumptions() + list(decided.values()))
             core = scope.core(limit)
             result['conflict'] = {
                 'features': [name for name, literal in decided.items() if literal in core],
@@ -279,25 +293,29 @@ def propagate(request):
             visit(repeated, instance, below)
 
     visit(model.root, request['config'], [])
-    return {'scopes': results, 'left': _count(model, request, results)}
+    return results
 
 
-def _count(model, request, results, most=1000, seconds=0.3):
+def count(request, most=1000, seconds=0.3):
     """{'number', 'exact'}: how many configurations have these decisions. Null when the instances
     or the constraints that this module leaves out make it another number."""
+    model = _model(request['model'])
     scope = model.scope(model.root)
-    if scope.repeated or results[0]['conflict'] or sum(1 for rule in scope.rules if rule[2] is not None) < len(model.constraints):
+    if scope.repeated or sum(1 for rule in scope.rules if rule[2] is not None) < len(model.constraints):
         return None
-    decided = {**scope.decisions(request['config']),
-               **{name: scope.variable(name) for name in results[0]['selected']},
-               **{name: -scope.variable(name) for name in results[0]['deselected']}}
+    decided = scope.decisions(request['config'])
+    forced = scope.forced([scope.all, *decided.values()], [name for name in scope.features if name not in decided],
+                          time.monotonic() + seconds)
+    if forced is None:
+        return None
+    decided.update({name: scope.variable(name) if value else -scope.variable(name) for name, value in forced.items()})
     names = [name for name in scope.features if name not in decided and name != model.root['name']]
     if not names:
         return {'number': 1, 'exact': True}
     # Only for this count: each configuration found is forbidden while this literal is assumed.
     counting = scope._new()
     literals = [scope.variable(name) for name in names]
-    assumptions = [counting, *scope.assumptions(), *decided.values()]
+    assumptions = [counting, scope.all, *decided.values()]
     limit, number = time.monotonic() + seconds, 0
     try:
         while number < most and time.monotonic() < limit:
@@ -339,7 +357,7 @@ def _complete(model, feature, values, dropped, needs, path=(), latest=None, only
     decided = scope.decisions(values)
     if latest in decided:  # what the user chose last wins
         decided = {latest: decided[latest], **decided}
-    assumptions = scope.assumptions()
+    assumptions = [scope.all]
     if scope.solve(assumptions) is not True:
         raise ValueError('The model allows no configuration.')
     kept = {}
@@ -427,7 +445,7 @@ def cover(request):
 
     def possible(feature, values):
         scope = model.scope(feature)
-        return scope.solve([*scope.assumptions(), *scope.decisions(values).values()]) is True and all(
+        return scope.solve([scope.all, *scope.decisions(values).values()]) is True and all(
             possible(repeated, instance) for repeated, instance, _ in _instances(scope, values, []))
 
     def with_feature(config, name):
@@ -460,7 +478,7 @@ def cover(request):
 def defects(request):
     """[{kind: void, dead, falseOptional or redundant, feature or constraint, reasons}], and
     whether there was time for all."""
-    model, limit = _model(request['model']), time.monotonic() + request.get('seconds', 2)
+    model, limit = _model(request['model']), time.monotonic() + request.get('seconds', 10)
     found = []
     complete_answer = True
     for scope in model.all_scopes():
@@ -473,7 +491,7 @@ def defects(request):
                 return {'defects': found, 'complete': True}
             continue
         names = [name for name in scope.features if name != root]
-        forced = scope.forced(assumptions, names, limit) or {}
+        forced = scope.forced([scope.all], names, limit) or {}
         dead = {name for name, value in forced.items() if not value}
         for name in names:
             if time.monotonic() > limit:
@@ -488,14 +506,18 @@ def defects(request):
                 continue
             group = next(group for group in scope.features[parent]['groups'] if scope.features[name] in group['children'])
             if len(group['children']) == 1 and group['cardinality'][0] == 0 and parent not in dead \
-                    and scope.solve([*assumptions, scope.variable(parent), -literal]) is False:
+                    and scope.solve([scope.all, scope.variable(parent), -literal]) is False:
+                scope.solve([*assumptions, scope.variable(parent), -literal])
                 found.append({'kind': 'falseOptional', 'feature': name, 'parent': parent,
                               'reasons': scope.reasons(scope.core(limit))})
-        for literal, _, constraint in scope.rules:
+        rules = {constraint: literal for literal, _, constraint in scope.rules if constraint is not None}
+        for constraint, literal in rules.items():
             if time.monotonic() > limit:
                 complete_answer = False
                 break
-            if constraint is not None and scope.solve([*scope.assumptions(constraint), -literal]) is False:
+            others = [other for index, other in rules.items() if index != constraint]
+            if scope.solve([scope.tree, *others, -literal]) is False:
+                scope.solve([*(other for other in assumptions if other != literal), -literal])
                 found.append({'kind': 'redundant', 'constraint': constraint,
                               'reasons': scope.reasons(scope.core(limit) - {-literal})})
     return {'defects': found, 'complete': complete_answer}
@@ -506,6 +528,7 @@ def compare(request):
     {added: [{scope, product}], removed: [...], notes: [...]}."""
     old, new = request['old'], request['new']
     added, removed, notes = [], [], []
+    limit = time.monotonic() + request.get('seconds', 30)
 
     def other_constraints(description):
         used = set()
@@ -522,18 +545,25 @@ def compare(request):
         scopes = [Scope(root, constraints, solver, variables, count)
                   for root, constraints in ((before, old['constraints']), (after, new['constraints']))]
         names = [set(scope.features) for scope in scopes]
-        sides = []
-        for scope, own, others in zip(scopes, names, reversed(names)):
+        for this, that, results in ((1, 0, added), (0, 1, removed)):
             # A feature that only the other version has is not in the products of this one.
-            absent = [-variables[name] for name in sorted(others - own)]
-            sides.append([literal for literal, _, _ in scope.rules] + absent)
-        for this, that, results in ((sides[1], sides[0], added), (sides[0], sides[1], removed)):
-            answer = scopes[0].solve([*this, scopes[0].any_of([-literal for literal in that])])
-            if answer is None:
-                notes.append('It is too hard to know if every product is the same.')
-            elif answer:
-                chosen = scopes[0].selected()
-                results.append({'scope': where, 'product': [name for name, variable in variables.items() if variable in chosen]})
+            absent = [-variables[name] for name in sorted(names[that] - names[this])]
+            present = [variables[name] for name in sorted(names[this] - names[that])]
+            assumptions = [scopes[this].all, *absent]
+            # A product of this one breaks a rule of the other: the rules that both have, it does not.
+            same = {text for _, text, _ in scopes[this].rules}
+            broken = [-literal for literal, text, _ in scopes[that].rules if text not in same]
+            unknown = False
+            for literal in [*present, *broken]:
+                answer = scopes[this].solve([*assumptions, literal]) if time.monotonic() < limit else None
+                if answer:
+                    chosen = scopes[this].selected()
+                    results.append({'scope': where, 'product': [name for name, variable in variables.items() if variable in chosen]})
+                    break
+                unknown = unknown or answer is None
+            else:
+                if unknown:
+                    notes.append('It is too hard to know if every product is the same.')
         solver.delete()
         for name in sorted(names[0] & names[1]):
             features = [scope.features[name] for scope in scopes]
@@ -556,10 +586,10 @@ def compare(request):
     return {'added': added, 'removed': removed, 'notes': notes}
 
 
-product_actions.update({  # noqa: F821  of products.py
-    f'products.{name}': (lambda action: lambda request: json.dumps(action(request)))(action)
+actions = {
+    name: (lambda action: lambda request: json.dumps(action(request)))(action)
     for name, action in {
-        'propagate': propagate, 'explain': explain, 'complete': complete, 'cover': cover,
+        'propagate': propagate, 'count': count, 'explain': explain, 'complete': complete, 'cover': cover,
         'defects': defects, 'compare': compare,
     }.items()
-})
+}
