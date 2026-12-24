@@ -1,35 +1,77 @@
-## Flama - A variability analysis tool written in Python.
+# Flamapy for VS Code
 
-Welcome to the flamapy VS extesion.
+Feature models in [UVL](https://universal-variability-language.github.io), from the model to the products: write them, analyse them with [flamapy](https://www.flamapy.org), configure them, and generate the products with [UVengine](https://github.com/jmhorcas/uvengine).
 
-FlamaPy is a Python-based AAFM framework that takes into consideration previous AAFM tool designs and enables multi-solver and multi-metamodel support for the integration of AAFM tooling on the Python ecosystem. In this case, we are relying on pyodide to eecute part of the already supported operations within vscode and uvl files
+Everything runs on your computer, inside VS Code. There is nothing else to install, no server and no telemetry. Your models only leave the computer when you ask for it (a link, UVLHub or a REST server of flamapy).
 
-The main features of the framework are:
-* Easy to extend by enabling the creation of new plugins following a semi-automatic generator approach.
-* Support multiple variability models. Currently, it provides support for cardinality-based feature models. However, it is easy to integrate others such as attributed feature models
-* Support multiple solvers. Currently, it provides support for the PySAT metasolver, which enables more than ten different solvers.
-* Support multiple operations. It is developed, having in mind multi-model operations such as those depicted by Familiar  and single-model operations.
+![Analysis of a feature model](docs/analysis.png)
 
-Go to our website for more information [website](https://flamapy.github.io)
-In this wiki you'll find the documentation of this project. 
+## Models
 
-- [1. Installation](https://flamapy.github.io/docs/jekyll/2022-06-12-1-installation.html)
-- [2. Usage](https://flamapy.github.io/docs/jekyll/2022-06-12-2-usage.html)
-- [3. Development](https://flamapy.github.io/docs/jekyll/2022-06-12-3-development.html)
+Open a `.uvl` file, or run **Flamapy: New Model from a Sample…**
 
-## Google colab First steps
+- **Problems**: syntax errors, duplicated features and the rest of what flamapy checks, while you type.
+- **Operations**: those of every installed solver, in the Flamapy view of the activity bar. The solver is chosen by flamapy (*Auto*) or by you: SAT, BDD and Z3 come installed, and SDD, #SAT and others can be added with **Install or Remove Solvers…**. A notification lets you stop a long operation.
+- **Graph and charts**: the feature model graph, the configuration distribution, the inclusion probabilities, the feature flow map, and the optimization of attributes.
+- **Model information**: the metrics of the model, one by one.
+- **Import and export**: AFM, FeatureIDE, Glencoe, JSON, SPLOT and UVL. You can also copy a link that opens the model in [ide.flamapy.org](https://ide.flamapy.org), send it to [UVLHub](https://www.uvlhub.io), and save a standalone web configurator.
 
-- [Google colab project](https://colab.research.google.com/drive/1ktuEn2KAqv7dbzeHQc-G_kUxUEW-n_av?usp=sharing)
+## Configurations
 
+The **Configuration** view shows the features of the model. Click one to select it, again to deselect it, and again to leave it undecided. The view says at each moment whether the model allows the configuration, and why not. It also supports numbers and texts, and features with several instances (`cardinality [1..*]`). **Configure Step by Step…** asks one group at a time.
 
-## Available plugins and related projects
-[flamapy-fm](https://github.com/flamapy/fm_metamodel)
-[flamapy-sat](https://github.com/flamapy/pysat_metamodel)
-[flamapy-bdd](https://github.com/flamapy/bdd_metamodel)
+Configurations are saved as `.uvl.json`, the format of UVLS and UVengine. If you edit the file by hand, the view follows.
 
-## Changelog
-Detailed changes for each release are documented in the [release notes](https://github.com/flamapy/core/releases)
+## Product lines
 
-## Contributing
+![A product line](docs/product-line.png)
 
-See [CONTRIBUTING.md](https://github.com/flamapy/core/blob/master/CONTRIBUTING.md)
+**Flamapy: New Product Line from an Example…** creates one. It is a folder with:
+
+| | |
+|---|---|
+| `model.uvl` | the feature model |
+| `configs/*.uvl.json` | one configuration for each product |
+| `templates/` | the files of the products. Those that end in `.jinja` (or `.jinja2`, `.j2`) are [Jinja](https://jinja.palletsprojects.com) templates; the rest are copied as they are |
+| `mapping.csv` | optional: the names that the templates use for the features (`Feature, Handler, Value`), as in UVengine |
+| `products/<configuration>/` | what is generated |
+
+- **Preview a Product…** compares a file with the one that there is, and writes nothing.
+- **Generate a Product…** and **Generate All the Products** only take configurations that the model allows. They write only in `products`, and ask before they replace a file that you changed or that they did not generate. The file `products/.flamapy-products.json` remembers which ones they did.
+- Templates that others include, whose name starts with `_`, or that are in a folder called `subtemplates`, `partials` or `includes`, are parts of others and make no file.
+- **Features in the templates** lists where each feature is used. The names in a template that are not in the model are shown as problems.
+
+Templates can run code, so products are only generated in [workspaces that you trust](https://code.visualstudio.com/docs/editor/workspace-trust).
+
+### Limits
+
+- The solvers of flamapy do not support features with several instances yet. The extension checks those configurations itself. A constraint that it cannot check (one with arithmetic, or that relates different instances) is shown as *not checked*.
+- UVL files that import others are not supported.
+
+## Settings
+
+- `flamapy.computeBackend`: `local` (the default), or `remote` to run the operations in a flamapy REST server, to which the models are sent.
+- `flamapy.restApiUrl`: the address of that server.
+
+## Development
+
+You need Node 22, Python 3.11 or later and `make`.
+
+```bash
+npm install
+npm run setup       # the submodule flamapy-ide, and the Python wheels
+npm run build
+npm test            # unit tests and types; they use the built engine
+npm run test:e2e    # in the VS Code of this computer (VSCODE_PATH), with a profile of its own
+npm run package     # flamapy-<version>.vsix
+```
+
+The engine (flamapy in [Pyodide](https://pyodide.org)), the charts and the graph are those of [flamapy-ide](https://github.com/flamapy/flamapy-ide), a submodule. `src/engine` runs it in a thread of Node, `src/product` has the configurations and the products, and `src/extension` is the part of VS Code.
+
+## Citing
+
+If you use the analysis, cite the flamapy IDE ([10.1145/3715340.3715436](https://doi.org/10.1145/3715340.3715436)). If you generate products, cite UVengine: J. M. Horcas, M. Pinto, L. Fuentes, SPLC 2025 ([10.1145/3748269.3748486](https://doi.org/10.1145/3748269.3748486)).
+
+## Licences
+
+The code of this extension is under the [LGPL 3](LICENSE.md), as flamapy. The package also includes UVengine and its two examples (GPL 3 or later), Pyodide (MPL 2.0), Jinja and MarkupSafe (BSD), and the solvers and libraries that flamapy uses, each under its own licence.

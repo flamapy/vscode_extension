@@ -10,18 +10,28 @@ jobs:
 
     steps:
     - name: Check out code
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
+      with:
+        submodules: true
 
     - name: Setup Node.js
-      uses: actions/setup-node@v2
+      uses: actions/setup-node@v4
       with:
-        node-version: '20.8'
+        node-version: '22'
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
 
     - name: Install Dependencies
       run: npm ci
 
-    - name: Install vsce
-      run: npm install -g vsce
-      
+    - name: Build
+      run: |
+        npm run setup
+        npm run build
+        npm test
+
     - name: Publish to VS Code Marketplace
-      run: vsce publish -p ${{ secrets.VSCE_PAT }}
+      run: npx vsce publish --no-dependencies -p ${{ secrets.VSCE_PAT }}
