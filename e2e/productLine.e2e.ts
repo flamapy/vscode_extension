@@ -144,3 +144,25 @@ test.describe('without a product line', () => {
     await expect(vscode.results.locator('body')).toContainText(/Commonality\s*0?\.\d+/);
   });
 });
+
+test.describe('in a folder that the user does not trust', () => {
+  test.use({
+    trusted: false,
+    files: {
+      'model.uvl': 'features\n    A\n',
+      'configs/one.uvl.json': '{"file": "model.uvl", "config": {"A": true}}',
+      'templates/a.txt.jinja': '{{ A }}',
+      '.vscode/settings.json': '{"flamapy.computeBackend": "remote", "flamapy.restApiUrl": "http://127.0.0.1:9"}',
+    },
+  });
+
+  test('analyses the model, on this computer, and generates nothing', async ({ vscode }) => {
+    await vscode.openValid('model.uvl');
+    await vscode.command('Run an Operation…');
+    await vscode.answer('Number of configurations');
+    await expect(vscode.results.locator('body')).toContainText(/1\s*Solver: /);
+    await vscode.command('Generate All the Products');
+    await expect(notification(vscode, 'Products are only generated in folders that you trust')).toBeVisible();
+    expect(existsSync(vscode.file('products'))).toBe(false);
+  });
+});

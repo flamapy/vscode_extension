@@ -26,6 +26,7 @@ const SETTINGS = {
   'files.hotExit': 'off',
   'git.openRepositoryInParentFolders': 'never',
   'window.restoreWindows': 'none',
+  'security.workspace.trust.startupPrompt': 'never',
 };
 
 export interface VSCode {
@@ -52,7 +53,7 @@ export interface VSCode {
   onlyView(name: string): Promise<Locator>;
 }
 
-export async function launch(files: Record<string, string>, extraArgs: string[] = []): Promise<VSCode & { close(): Promise<void> }> {
+export async function launch(files: Record<string, string>, trusted = true): Promise<VSCode & { close(): Promise<void> }> {
   const home = await mkdtemp(path.join(process.env.E2E_TMP ?? tmpdir(), 'fv-'));
   const folder = path.join(home, 'work');
   await mkdir(path.join(home, 'user/User'), { recursive: true });
@@ -72,11 +73,10 @@ export async function launch(files: Record<string, string>, extraArgs: string[] 
       `--user-data-dir=${home}/user`,
       `--extensions-dir=${process.env.E2E_EXTENSIONS ?? `${home}/ext`}`,
       ...(process.env.E2E_EXTENSIONS ? [] : [`--extensionDevelopmentPath=${ROOT}`]),
-      '--disable-workspace-trust',
+      ...(trusted ? ['--disable-workspace-trust'] : []),
       '--skip-welcome',
       '--skip-release-notes',
       '--disable-updates',
-      ...extraArgs,
       folder,
     ],
   });
@@ -98,9 +98,11 @@ export async function launch(files: Record<string, string>, extraArgs: string[] 
     results: webview('[src*="purpose=webviewView"]'),
     status: page.locator('.part.statusbar'),
     async command(name) {
-      // A view that takes the focus at that moment closes the list: then, again.
+      // A view that takes the focus at that moment closes the list, and an open list does not
+      // get the commands that are enabled later: then, again.
       const timeout = 3000;
       await expect(async () => {
+        if (await input.isVisible()) await page.keyboard.press('Escape');
         await page.keyboard.press('F1');
         await input.fill(`>Flamapy: ${name}`, { timeout });
         await rows.filter({ hasText: name }).first().click({ timeout });
@@ -156,11 +158,15 @@ export async function launch(files: Record<string, string>, extraArgs: string[] 
 
 type Files = Record<string, string>;
 
-export const test = base.extend<{ files: Files; vscode: VSCode }>({
+export const test = base.extend<{ files: Files; trusted: boolean; vscode: VSCode }>({
   files: [{}, { option: true }],
-  vscode: async ({ files }, use) => {
-    const vscode = await launch(files);
+  trusted: [true, { option: true }],
+  vscode: async ({ files, trusted }, use, testInfo) => {
+    const vscode = await launch(files, trusted);
     await use(vscode);
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await vscode.page.screenshot({ path: testInfo.outputPath('window.png') }).catch(() => {});
+    }
     await vscode.close();
   },
 });

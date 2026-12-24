@@ -1,6 +1,6 @@
 # Flamapy for VS Code
 
-Feature models in [UVL](https://universal-variability-language.github.io), from the model to the products: write them, analyse them with [flamapy](https://www.flamapy.org), configure them, and generate the products with [UVengine](https://github.com/jmhorcas/uvengine).
+Feature models in [UVL](https://universal-variability-language.github.io), from the model to the products: write them, analyse them with [flamapy](https://www.flamapy.org), configure them, and generate the products with [UVengine](https://github.com/UVengine/uvengine).
 
 Everything runs on your computer, inside VS Code. There is nothing else to install, no server and no telemetry. Your models only leave the computer when you ask for it (a link, UVLHub or a REST server of flamapy).
 
