@@ -110,6 +110,33 @@
           "type": "boolean",
           "default": true,
           "description": "Show the dead features, the false optional features and the redundant constraints of the open models as problems."
+        },
+        "flamapy.testCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Command that tests a product. It runs in the folder of each product, which passes when the command ends with code 0."
+        },
+        "flamapy.testTimeout": {
+          "type": "number",
+          "default": 300,
+          "minimum": 1,
+          "scope": "resource",
+          "description": "Seconds that the test of a product can take."
+        },
+        "flamapy.testJobs": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1,
+          "maximum": 16,
+          "scope": "resource",
+          "description": "Products that are tested at the same time."
+        },
+        "flamapy.generateOnSave": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Generate the products again when a template, the mapping, the model or a configuration is saved. Only the products that there are, and never over files changed by hand."
         }
       }
     },
@@ -420,6 +447,20 @@
         "title": "Open the Guide",
         "category": "Flamapy",
         "icon": "$(book)"
+      },
+      {
+        "command": "flamapy.testProducts",
+        "title": "Generate and Test the Products…",
+        "category": "Flamapy",
+        "icon": "$(testing-run-all-icon)",
+        "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.showProductChanges",
+        "title": "Show What Would Change in the Products…",
+        "category": "Flamapy",
+        "icon": "$(diff)",
+        "enablement": "flamapy.hasProductLine"
       }
     ],
     "menus": {
@@ -604,6 +645,16 @@
           "command": "flamapy.showConfigurationMap",
           "when": "view == flamapy.productLine && viewItem == configurations",
           "group": "inline@3"
+        },
+        {
+          "command": "flamapy.testProducts",
+          "when": "view == flamapy.productLine && viewItem == project",
+          "group": "inline@2"
+        },
+        {
+          "command": "flamapy.showProductChanges",
+          "when": "view == flamapy.productLine && viewItem == project",
+          "group": "inline@3"
         }
       ],
       "commandPalette": [
@@ -639,7 +690,9 @@
       "description": "Products are not generated: the templates can run code.",
       "restrictedConfigurations": [
         "flamapy.computeBackend",
-        "flamapy.restApiUrl"
+        "flamapy.restApiUrl",
+        "flamapy.testCommand",
+        "flamapy.generateOnSave"
       ]
     },
     "virtualWorkspaces": false

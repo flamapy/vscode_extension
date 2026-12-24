@@ -22,6 +22,7 @@ import { Results } from './results';
 import { EngineSettings } from './settings';
 import { registerSolverCommand } from './solvers';
 import { createStatusBar } from './statusBar';
+import { ProductTests } from './testing';
 
 export function activate(context: vscode.ExtensionContext): void {
   const settings = new EngineSettings(context.globalState);
@@ -42,8 +43,9 @@ export function activate(context: vscode.ExtensionContext): void {
     new ConfigurationEditor(models, projects, results, reasoner),
     productLine,
     registerBulkCommands(models, projects, reasoner, pickProject),
+    new ProductTests(projects, productLine, results, reasoner),
     new ConfigurationMap(projects, pickProject),
-    registerCompareCommand(models, results, reasoner),
+    registerCompareCommand(models, results, reasoner, projects),
     engine, reasoner, background, models, results, charts, operations,
     new Metrics(models),
     new Defects(models, background),

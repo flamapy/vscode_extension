@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { planProducts, writeProducts, type Products } from '../product/output';
+import { planProducts, writeProducts, type Plan, type Products } from '../product/output';
 import { registerCommand } from './commands';
 import type { Models } from './models';
 import { CONFIGURATION, TEMPLATE, type Project, type ProjectConfiguration, type Projects } from './projects';
@@ -34,6 +34,7 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
   readonly onDidChange = this.previewChanged.event;
   readonly onDidChangeTreeData: vscode.Event<void>;
   private readonly subscriptions: vscode.Disposable[];
+  private saving: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly extension: vscode.Uri,
@@ -51,6 +52,8 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
       registerCommand('newProductLine', () => this.create()),
       registerCommand('generateProduct', (item?: Item | vscode.Uri) => this.generateOne(item)),
       registerCommand('generateAllProducts', (item?: Item) => this.generateAll(item)),
+      registerCommand('showProductChanges', (item?: Item) => this.showChanges(item)),
+      vscode.workspace.onDidSaveTextDocument((document) => this.saved(document)),
       registerCommand('previewProduct', (item?: Item | vscode.Uri) => this.preview(item)),
     ];
   }
@@ -219,25 +222,35 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
     return products;
   }
 
-  private async write(project: Project, configurations: ProjectConfiguration[], skipped: string[] = []): Promise<void> {
+  /**
+   * Writes the products. Over files of the user only if they say so; with `quiet` it does not
+   * ask, and leaves them. Undefined when the user cancels.
+   */
+  async generate(project: Project, configurations: ProjectConfiguration[], quiet = false): Promise<{ plan: Plan; written: number; kept: number } | undefined> {
     const plan = await planProducts(project.folder.fsPath, await this.make(project, configurations));
     let replace = false;
-    if (plan.replace.length > 0) {
+    if (plan.replace.length > 0 && !quiet) {
       const files = plan.replace.map(({ file }) => `products/${file}`);
       const shown = files.slice(0, 10).join('\n') + (files.length > 10 ? `\n… and ${files.length - 10} more` : '');
       const answer = await vscode.window.showWarningMessage(
         `Replace ${files.length === 1 ? 'a file that was' : `${files.length} files that were`} not generated, or changed by hand?`,
         { modal: true, detail: shown }, 'Replace', 'Keep Them');
-      if (!answer) return;
+      if (!answer) return undefined;
       replace = answer === 'Replace';
     }
-    const written = await writeProducts(plan, replace);
+    return { plan, written: await writeProducts(plan, replace), kept: replace ? 0 : plan.replace.length };
+  }
+
+  private async write(project: Project, configurations: ProjectConfiguration[], skipped: string[] = []): Promise<void> {
+    const done = await this.generate(project, configurations);
+    if (!done) return;
+    const { plan, written, kept } = done;
     const names = configurations.length === 1 ? `'${configurations[0]!.name}'` : `${configurations.length} products`;
     const parts = [
       `Generated ${names}: ${written} file${written === 1 ? '' : 's'} written`,
       plan.same.length ? `${plan.same.length} already up to date` : '',
       plan.remove.length ? `${plan.remove.length} removed` : '',
-      !replace && plan.replace.length ? `${plan.replace.length} kept as they were` : '',
+      kept ? `${kept} kept as they were` : '',
     ].filter(Boolean).join(', ');
     const target = vscode.Uri.joinPath(project.folder, 'products', configurations.length === 1 ? configurations[0]!.name : '');
     const report = skipped.length
@@ -262,6 +275,54 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
     await this.write(project, valid, skipped);
   }
 
+  // --- What changes -------------------------------------------------------------------
+
+  /** The products that there are, or the one of a configuration, follow what is saved. */
+  private saved({ uri }: vscode.TextDocument): void {
+    if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('flamapy', uri).get('generateOnSave', false)) return;
+    const isPart = (file: string) => /^(configs\/.*\.uvl\.json|templates\/.*|[^/]*\.uvl|mapping\.csv)$/.test(file);
+    const folder = this.projects.of(uri)?.folder;
+    if (!folder || !isPart(uri.path.slice(folder.path.length + 1))) return;
+    this.saving = this.saving.then(async () => {
+      await this.projects.refresh();
+      const project = this.projects.of(uri);
+      if (!project) return;
+      const own = project.configurations.filter((configuration) => configuration.uri.toString() === uri.toString());
+      const products = new Map(await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(folder, 'products')).then((list) => list, () => []));
+      const asked = (own.length ? own : project.configurations.filter(({ name }) => products.has(name)))
+        .filter(({ check }) => check && check.state !== 'invalid');
+      if (asked.length === 0) return;
+      const done = await this.generate(project, asked, true);
+      if (done) vscode.window.setStatusBarMessage(`$(check) Products: ${done.written} file${done.written === 1 ? '' : 's'} written${done.kept ? `, ${done.kept} changed by hand and kept` : ''}`, 5000);
+    }).catch((error: Error) => void vscode.window.setStatusBarMessage(`$(error) Products not generated: ${error.message}`, 10_000));
+  }
+
+  /** The files that would change if all the products were generated now. Writes nothing. */
+  private async showChanges(item?: Item): Promise<void> {
+    const project = await this.pickProject(item);
+    if (!project) return;
+    const valid = project.configurations.filter(({ check }) => check && check.state !== 'invalid');
+    if (valid.length === 0) throw new Error('No configuration is valid.');
+    const plan = await planProducts(project.folder.fsPath, await this.make(project, valid));
+    const products = vscode.Uri.joinPath(project.folder, 'products');
+    const files = await Promise.all([
+      ...plan.write.map(async ({ file, data }) => ({ file, data, note: (await exists(vscode.Uri.joinPath(products, file))) ? 'changes' : 'new' })),
+      ...plan.replace.map(async ({ file, data }) => ({ file, data, note: 'changed by hand, or not generated' })),
+      ...plan.remove.map(async (file) => ({ file, data: undefined, note: 'removed' })),
+    ]);
+    if (files.length === 0) {
+      void vscode.window.showInformationMessage(`Nothing would change: the ${plan.same.length} files of the products are up to date.`);
+      return;
+    }
+    const count = new Set(files.map(({ file }) => file.split('/')[0])).size;
+    const picked = await vscode.window.showQuickPick(
+      files.sort((a, b) => a.file.localeCompare(b.file)).map((file) => ({ label: file.file, description: file.note, ...file })),
+      { title: `${files.length} file${files.length === 1 ? '' : 's'} of ${count} product${count === 1 ? '' : 's'} would change`, placeHolder: 'Choose one to see it. Nothing is written', matchOnDescription: true });
+    if (!picked) return;
+    if (picked.data) await this.compare(vscode.Uri.joinPath(products, picked.file), picked.data, picked.file);
+    else await vscode.window.showTextDocument(vscode.Uri.joinPath(products, picked.file), { preview: true });
+  }
+
   // --- Preview ------------------------------------------------------------------------
 
   provideTextDocumentContent(uri: vscode.Uri): string {
@@ -278,12 +339,15 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
     const texts = Object.keys(files).filter((file) => !project.copies.includes(file));
     const file = texts.length === 1 ? texts[0] : await vscode.window.showQuickPick(texts, { placeHolder: `File of '${name}'` });
     if (!file) return;
-    const target = vscode.Uri.joinPath(project.folder, 'products', name, file);
+    await this.compare(vscode.Uri.joinPath(project.folder, 'products', name, file), files[file]!, `${name}/${file}`);
+  }
+
+  /** A file as it would be, next to the one that there is. */
+  private async compare(target: vscode.Uri, data: Uint8Array, title: string): Promise<void> {
     const preview = target.with({ scheme: PREVIEW });
-    this.previews.set(preview.toString(), new TextDecoder().decode(files[file]));
+    this.previews.set(preview.toString(), new TextDecoder().decode(data));
     this.previewChanged.fire(preview);
-    const exists = await vscode.workspace.fs.stat(target).then(() => true, () => false);
-    if (exists) await vscode.commands.executeCommand('vscode.diff', target, preview, `${name}/${file} (now ↔ preview)`);
+    if (await exists(target)) await vscode.commands.executeCommand('vscode.diff', target, preview, `${title} (now ↔ preview)`);
     else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(preview), { preview: true });
   }
 
@@ -315,4 +379,8 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
   dispose(): void {
     for (const subscription of this.subscriptions) subscription.dispose();
   }
+}
+
+function exists(uri: vscode.Uri): Promise<boolean> {
+  return Promise.resolve(vscode.workspace.fs.stat(uri)).then(() => true, () => false);
 }

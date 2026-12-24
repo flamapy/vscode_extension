@@ -36,22 +36,8 @@ export function registerBulkCommands(models: Models, projects: Projects, reasone
 
     const worker = models.workerFor(() => project.modelText);
     const { configs, impossible = [] } = await withStop('Creating configurations', () => (worker.stop(), reasoner.stop()), () => make(way, most, project, description, worker, reasoner.ask));
-    const known = new Set(project.configurations.map(({ check }) => check && signature(check.config)));
-    const fresh: Values[] = [];
-    for (const config of configs) {
-      const complete = checkConfiguration(description, config).config;
-      const id = signature(complete);
-      if (known.has(id)) continue;
-      known.add(id);
-      fresh.push(complete);
-    }
-    const chosen = fresh.slice(0, most);
-    const names = freeNames(way === 'never' || way === 'features' ? 'features' : way === 'always' ? 'without' : way, chosen.length, project.configurations.map(({ name }) => name));
-    for (const [i, config] of chosen.entries()) {
-      const uri = vscode.Uri.joinPath(project.folder, 'configs', `${names[i]}${CONFIGURATION}`);
-      await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(configurationText({ file: path.posix.basename(project.model.path), config })));
-    }
-    await projects.refresh();
+    const { fresh, chosen } = await writeNewConfigurations(
+      projects, project, configs, way === 'never' || way === 'features' ? 'features' : way === 'always' ? 'without' : way, most);
     const quoted = impossible.map((name) => `'${name}'`).join(', ');
     const toFill = [...featuresOf(description.root)].filter(({ type, name }) => type !== 'Boolean' && chosen.some((config) => JSON.stringify(config).includes(JSON.stringify(name))));
     void vscode.window.showInformationMessage([
@@ -82,6 +68,29 @@ export function registerBulkCommands(models: Models, projects: Projects, reasone
       },
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
   );
+}
+
+/** Writes in new files the configurations that the product line does not have yet. */
+export async function writeNewConfigurations(
+  projects: Projects, project: Project, configs: Values[], prefix: string, most = MOST,
+): Promise<{ fresh: Values[]; chosen: Values[]; names: string[] }> {
+  const known = new Set(project.configurations.map(({ check }) => check && signature(check.config)));
+  const fresh: Values[] = [];
+  for (const config of configs) {
+    const complete = checkConfiguration(project.description!, config).config;
+    const id = signature(complete);
+    if (known.has(id)) continue;
+    known.add(id);
+    fresh.push(complete);
+  }
+  const chosen = fresh.slice(0, most);
+  const names = freeNames(prefix, chosen.length, project.configurations.map(({ name }) => name));
+  for (const [i, config] of chosen.entries()) {
+    const uri = vscode.Uri.joinPath(project.folder, 'configs', `${names[i]}${CONFIGURATION}`);
+    await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(configurationText({ file: path.posix.basename(project.model.path), config })));
+  }
+  await projects.refresh();
+  return { fresh, chosen, names };
 }
 
 async function pickWay({ usage }: Project, { root }: ModelDescription): Promise<Way | undefined> {

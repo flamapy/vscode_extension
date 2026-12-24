@@ -10,7 +10,9 @@
 - Dead features, false optional features and redundant constraints as problems, with their reasons.
 - Go to definition, references and renaming of features, in the whole product line.
 - Many configurations at once: every feature, every pair, every three, random or all. Warnings about the features that no configuration has, or that all have, and a table of features and configurations.
-- Comparison of a model with an older version: refactoring, generalization, specialization or neither.
+- Comparison of a model with an older version: refactoring, generalization, specialization or neither. It also says which configurations stop being valid, and fixes them.
+- Tests of the products with a command of yours, in the Testing view, and a search for the features that make some fail.
+- Products generated again on save, and a list of what would change in them.
 - A guide, which also opens inside VS Code.
 - Problems of the model while you type, completion and syntax colours for UVL.
 - The graph, the charts, the feature flow map, the optimization of attributes and the metrics of the flamapy IDE.

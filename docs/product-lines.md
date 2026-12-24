@@ -45,6 +45,11 @@ Vanilla, Vanilla, Vanilla 🍦
 - **Preview a Product…** shows a file as it would be, next to the one that there is. It writes nothing.
 - **Generate a Product…** makes one.
 - **Generate All the Products** makes every one whose configuration is valid, and says which ones are not.
+- **Show What Would Change in the Products…** lists the files that would be new, different or removed if you generated them all now. Choose one to compare it. Use it to see how far a change of a template or of the model goes.
+
+With the setting `flamapy.generateOnSave`, the products that already exist are generated again when you save the model, a configuration, the mapping or a template. A file that you changed by hand stays as it is, and the status bar says so.
+
+To check that they work, see [Testing the products](testing-products.md).
 
 The extension only writes in `products`, and asks before it replaces a file that you changed or that it did not generate. `products/.flamapy-products.json` remembers which ones it did. If a template fails, nothing is written.
 

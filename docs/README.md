@@ -10,6 +10,7 @@ One page for each part of the extension. Every command is in the Command Palette
 | [Configurations](configurations.md) | The configuration editor: what your decisions imply, why, conflicts, numbers and instances |
 | [Product lines](product-lines.md) | Templates, the mapping, and generating the products |
 | [Many configurations](many-configurations.md) | Creating configurations for testing, features that none uses, and the table of configurations |
+| [Testing the products](testing-products.md) | Running a command in each product, and finding the features that make some fail |
 | [Import, export and sharing](sharing.md) | Other formats, links, UVLHub and the web configurator |
 | [Settings and privacy](settings.md) | Where the operations run, and what leaves your computer |
 
