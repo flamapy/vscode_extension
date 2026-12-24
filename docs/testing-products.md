@@ -1,5 +1,7 @@
 # Testing the products
 
+![The tests of four products, and the feature that makes two of them fail](testing.png)
+
 You give a command, and the extension runs it in each product of a [product line](product-lines.md). It works for any language: `npm test`, `pytest`, `docker compose config`, `make`…
 
 **Generate and Test the Products…** (or the **Testing** view of VS Code, where you can choose some products only):

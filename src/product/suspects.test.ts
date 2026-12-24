@@ -38,3 +38,15 @@ it('looks in the instances, and joins the features that are always together', ()
   expect(suspectsText([first!], tested)).toContain("- with 'A': 1 of the 1 that fail. In these products it is the same as with 'B', or without 'C'");
   expect(apart([first!])).toEqual([{ A: true, B: false, C: true }, { B: true, A: false, C: true }, { C: false, A: false, B: false }]);
 });
+
+it('finds a pair among thousands of features', () => {
+  const many = Array.from({ length: 2500 }, (_, i) => `F${i}`);
+  const large: ModelDescription = { root: { ...child('Root'), groups: many.map((name) => ({ cardinality: [0, 1], children: [child(name)] })) }, constraints: [] };
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const configs = Array.from({ length: 60 }, () => Object.fromEntries(many.map((name) => [name, random() < 0.5])));
+  const start = Date.now();
+  const [first] = suspectsOf(large, test((config) => config.F3 && config.F9, configs));
+  expect(first!.facts.map(({ feature }) => feature)).toEqual(['F3', 'F9']);
+  expect(Date.now() - start).toBeLessThan(10_000);
+});

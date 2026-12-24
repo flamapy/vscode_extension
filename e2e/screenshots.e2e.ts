@@ -61,3 +61,28 @@ test('table', async ({ vscode }) => {
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'docs/table.png' });
 });
+
+test.describe('of the tests of the products', () => {
+  const one = (...names: string[]) => JSON.stringify({ file: 'model.uvl', config: Object.fromEntries(['Shop', ...names].map((name) => [name, true])) });
+  test.use({
+    files: {
+      'model.uvl': 'features\n    Shop\n        optional\n            Pay\n            Search\n            Chat\n',
+      'configs/basic.uvl.json': one(),
+      'configs/large.uvl.json': one('Pay', 'Search', 'Chat'),
+      'configs/paid.uvl.json': one('Pay', 'Chat'),
+      'configs/search.uvl.json': one('Search'),
+      'templates/main.js.jinja': "console.log('testing', process.env.FLAMAPY_PRODUCT);\n{% if Search %}\nthrow new Error('no index');\n{% endif %}\n",
+      '.vscode/settings.json': '{"flamapy.testCommand": "node main.js"}',
+    },
+  });
+
+  test('testing', async ({ vscode }) => {
+    const { page } = vscode;
+    await vscode.openValid('model.uvl');
+    await page.getByRole('tab', { name: 'Testing' }).first().click();
+    await vscode.command('Generate and Test the Products');
+    await expect(vscode.results.locator('body')).toContainText("with 'Search'", { timeout: 40_000 });
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: 'docs/testing.png' });
+  });
+});

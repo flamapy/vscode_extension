@@ -282,7 +282,7 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
   /** The products that there are, or the one of a configuration, follow what is saved. */
   private saved({ uri }: vscode.TextDocument): void {
     if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('flamapy', uri).get('generateOnSave', false)) return;
-    const isPart = (file: string) => /^(configs\/.*\.uvl\.json|templates\/.*|[^/]*\.uvl|mapping\.csv)$/.test(file);
+    const isPart = (file: string) => /^(configs\/.*\.uvl\.json|templates\/.*|(?!products\/).*\.uvl|mapping\.csv)$/.test(file);
     const folder = this.projects.of(uri)?.folder;
     if (!folder || !isPart(uri.path.slice(folder.path.length + 1))) return;
     this.saving = this.saving.then(async () => {

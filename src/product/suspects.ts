@@ -26,41 +26,97 @@ function namesIn(values: Values): string[] {
     isSelected(value) ? [name, ...(Array.isArray(value) ? value.flatMap(namesIn) : [])] : []);
 }
 
+/** Facts that are true in the same products, with a bit for each one that fails or passes. */
+interface Group {
+  facts: Fact[][];
+  fails: Uint32Array;
+  passes: Uint32Array;
+}
+
+/** With few products, thousands of pairs can explain the same. */
+const MOST_PAIRS = 500;
+
+const countBits = (word: number): number => {
+  let count = 0;
+  for (let rest = word; rest !== 0; rest &= rest - 1) count += 1;
+  return count;
+};
+const total = (words: Uint32Array) => words.reduce((sum, word) => sum + countBits(word), 0);
+const and = (a: Uint32Array, b: Uint32Array) => a.map((word, i) => word & b[i]!);
+
 /**
- * The features, or else the pairs of features, that some failing products have and no passing
- * one has, those of most failures first. Values, and which instance has a feature, do not count.
+ * The features that some failing products have and no passing one has, those of most failures
+ * first. For the failures that these do not explain, the pairs that explain the most, and again
+ * with the rest. Values, and which instance has a feature, do not count.
  */
 export function suspectsOf({ root }: ModelDescription, products: Tested[]): Suspect[] {
-  if (!products.some(({ passed }) => passed) || products.every(({ passed }) => passed)) return [];
-  const have = products.map(({ config }) => new Set(namesIn(config)));
-  const names = [...featuresOf(root)].map(({ name }) => name);
-  // Where each fact is true, as text: '1011'. Those that do not change say nothing.
-  const facts = [true, false].flatMap((selected) => names.map((feature) => ({
-    facts: [{ feature, selected }], where: have.map((set) => (set.has(feature) === selected ? 1 : 0)),
-  }))).filter(({ where }) => where.includes(1) && where.includes(0));
-  const isSuspect = (where: number[]) => where.some((is, i) => is && !products[i]!.passed) && where.every((is, i) => !is || !products[i]!.passed);
-
-  const found = collect(facts.filter(({ where }) => isSuspect(where)));
-  const failures = products.filter(({ passed }) => !passed).length;
-  if (found.some(({ failed }) => failed === failures)) return found;
-  // No feature is alone in every failure. Pairs of those that are not suspects on their own;
-  // features that are always together count once.
-  const groups = collect(facts.filter(({ where }) => !isSuspect(where)));
-  const pairs = groups.flatMap((a, i) => groups.slice(i + 1).map((b) => ({
-    facts: [...a.facts, ...b.facts], where: a.where.map((is, j) => (is && b.where[j] ? 1 : 0)),
-  }))).filter(({ where }) => isSuspect(where));
-  return [...found, ...collect(pairs)].sort((a, b) => b.failed - a.failed || a.facts.length - b.facts.length);
-
-  /** Joins those that are true in the same products. */
-  function collect(list: Array<{ facts: Fact[]; where: number[] }>): Array<Suspect & { where: number[] }> {
-    const byWhere = new Map<string, Suspect & { where: number[] }>();
-    for (const { facts: these, where } of list) {
-      const known = byWhere.get(where.join(''));
-      if (known) known.same.push(these);
-      else byWhere.set(where.join(''), { facts: these, where, same: [], failed: where.filter((is, i) => is && !products[i]!.passed).length });
+  const failing = products.filter(({ passed }) => !passed).map(({ config }) => new Set(namesIn(config)));
+  const passing = products.filter(({ passed }) => passed).map(({ config }) => new Set(namesIn(config)));
+  if (failing.length === 0 || passing.length === 0) return [];
+  const bits = (sets: Array<Set<string>>, { feature, selected }: Fact) => {
+    const words = new Uint32Array(Math.ceil(sets.length / 32));
+    sets.forEach((set, i) => {
+      if (set.has(feature) === selected) words[i >> 5]! |= 1 << (i & 31);
+    });
+    return words;
+  };
+  const groups = new Map<string, Group>();
+  for (const selected of [true, false]) {
+    for (const { name: feature } of featuresOf(root)) {
+      const fact = { feature, selected };
+      add(groups, [fact], bits(failing, fact), bits(passing, fact));
     }
-    return [...byWhere.values()].sort((a, b) => b.failed - a.failed);
   }
+  const suspect = ({ facts: [facts, ...same], fails }: Group): Suspect => ({ facts: facts!, same, failed: total(fails) });
+  const useful = [...groups.values()].filter(({ fails, passes }) => total(fails) > 0 && total(fails) + total(passes) < products.length);
+  const alone = useful.filter(({ passes }) => total(passes) === 0);
+  const result = alone.map(suspect).sort((a, b) => b.failed - a.failed);
+
+  // Of the failures that nothing explains yet.
+  const left = Uint32Array.from({ length: Math.ceil(failing.length / 32) }, (_, i) => failing.slice(i * 32, i * 32 + 32).reduce((word, __, bit) => word | (1 << bit), 0));
+  const explain = (fails: Uint32Array) => fails.forEach((word, i) => { left[i]! &= ~word; });
+  for (const { fails } of alone) explain(fails);
+  const others = useful.filter(({ passes }) => total(passes) > 0);
+  while (total(left) > 0) {
+    const pairs = bestPairs(others, left);
+    if (pairs.length === 0) break;
+    result.push(...pairs.map(suspect));
+    for (const { fails } of pairs) explain(fails);
+  }
+  return result;
+}
+
+/** The pairs that no passing product has, and that explain the most of the failures that are left. */
+function bestPairs(groups: Group[], left: Uint32Array): Group[] {
+  let best = 1;
+  let found = new Map<string, Group>();
+  for (let i = 0; i < groups.length; i++) {
+    const a = groups[i]!;
+    for (let j = i + 1; j < groups.length; j++) {
+      const b = groups[j]!;
+      let together = 0;
+      for (let k = 0; k < a.passes.length && together === 0; k++) together |= a.passes[k]! & b.passes[k]!;
+      if (together !== 0) continue;
+      let explained = 0;
+      for (let k = 0; k < left.length; k++) explained += countBits(a.fails[k]! & b.fails[k]! & left[k]!);
+      if (explained < best) continue;
+      if (explained > best) {
+        best = explained;
+        found = new Map();
+      }
+      const fails = and(a.fails, b.fails);
+      if (found.size < MOST_PAIRS) add(found, [...a.facts[0]!, ...b.facts[0]!], fails, and(a.passes, b.passes));
+    }
+  }
+  return [...found.values()].sort((a, b) => total(b.fails) - total(a.fails));
+}
+
+/** Joins those that are true in the same products. */
+function add(groups: Map<string, Group>, facts: Fact[], fails: Uint32Array, passes: Uint32Array): void {
+  const key = `${fails.join()} ${passes.join()}`;
+  const known = groups.get(key);
+  if (!known) groups.set(key, { facts: [facts], fails, passes });
+  else if (known.facts.length < MOST_PAIRS) known.facts.push(facts);
 }
 
 const factText = ({ feature, selected }: Fact) => `${selected ? 'with' : 'without'} '${feature}'`;
