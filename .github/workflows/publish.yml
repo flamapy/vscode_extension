@@ -1,7 +1,10 @@
 name: Publish VS Code Extension
 
 # Publishing a release of GitHub, with a tag such as v1.0.0, publishes the extension. By hand, it
-# only checks that it could: the token of the Marketplace and the tests.
+# only checks that it could: the access to the Marketplace and the tests.
+#
+# There is no token to keep. The Marketplace trusts this file of this repository: the policy is in
+# https://marketplace.visualstudio.com/manage, publisher diversolab, Trusted Publishing.
 on:
   release:
     types: [published]
@@ -12,9 +15,12 @@ permissions:
 
 jobs:
   ready:
-    name: Version and token
+    name: Version and access
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # says to the Marketplace which workflow this is
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,10 +38,18 @@ jobs:
             exit 1
           fi
       - run: npm ci
-      - name: The token of the Marketplace works
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce verify-pat "$(node -p "require('./package.json').publisher")"
+      # What `vsce publish --oidc` does first.
+      - name: The Marketplace trusts this workflow
+        run: |
+          node -e "
+            const { publisher } = require('./package.json');
+            require('./node_modules/@vscode/vsce/out/oidc.js').getOIDCCredential(publisher).then(
+              () => console.log('It does.'),
+              (error) => {
+                console.log('::error::' + error.message.split('\\n')[0] + ' Is there a Trusted Publishing policy?');
+                process.exit(1);
+              });
+          "
 
   test:
     uses: ./.github/workflows/test.yml
@@ -48,6 +62,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # to add the package to the release
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,9 +76,7 @@ jobs:
           name: package
           path: package
       - name: Publish in the Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath package/*.vsix
+        run: npx vsce publish --oidc --packagePath package/*.vsix
       - name: Add the package to the release
         env:
           GH_TOKEN: ${{ github.token }}

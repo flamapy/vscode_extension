@@ -74,7 +74,7 @@ npm run test:e2e    # in the VS Code of this computer (VSCODE_PATH), with a prof
 npm run package     # flamapy-<version>.vsix
 ```
 
-To release a version: set it in `package.json`, and its date in `CHANGELOG.md`. Then publish a release in GitHub whose tag is that version, such as `v1.0.0`. The workflow *Publish VS Code Extension* tests the package on Linux, Windows and macOS, and publishes that same file in the Marketplace. Run by hand, it only checks the token of the Marketplace (the secret `VSCE_PAT`) and the tests.
+To release a version: set it in `package.json`, and its date in `CHANGELOG.md`. Then publish a release in GitHub whose tag is that version, such as `v1.0.0`. The workflow *Publish VS Code Extension* tests the package on Linux, Windows and macOS, and publishes that same file in the Marketplace. Run by hand, it only checks the access to the Marketplace and the tests. That access is a *Trusted Publishing* policy of the publisher for `publish.yml`, without any token.
 
 The engine (flamapy in [Pyodide](https://pyodide.org)), the charts and the graph are those of [flamapy-ide](https://github.com/flamapy/flamapy-ide), a submodule. `src/engine` runs it in a thread of Node, `src/product` has the configurations and the products, and `src/extension` is the part of VS Code.
 
