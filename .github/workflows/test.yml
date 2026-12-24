@@ -31,6 +31,8 @@ jobs:
           python-version: '3.12'
       - run: npm ci
       - run: npm run setup
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # without it, the API of GitHub refuses many requests
       - run: npm run build
       - run: npm run typecheck
       - run: npm run package
