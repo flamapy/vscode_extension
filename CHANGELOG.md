@@ -1,5 +1,16 @@
 # Change Log
 
+## [Unreleased]
+
+### Changed
+
+- flamapy 3.0.0.dev2.
+
+### Fixed
+
+- On a model with infinite configurations, counting them, listing them or optimizing its attributes never ended. Now it says which feature or attribute has to be limited.
+- The statistics of the distribution chart were missing when there were too many configurations.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

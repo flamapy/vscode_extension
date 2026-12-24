@@ -30,6 +30,7 @@ test.use({
     'phone.uvl': PHONE,
     'many.uvl': MANY,
     'prices.uvl': PRICES,
+    'infinite.uvl': 'features\n    Shop\n        optional\n            Integer Stock\nconstraints\n    Stock > 3\n',
     'marks.uvl': 'features\n    Shop\n        mandatory\n            Safe\n        optional\n            Ssl\n            Gone\nconstraints\n    Shop => Ssl\n    Safe => !Gone\n',
     'syntax.uvl': 'features\n    A\n        optionall\n            B\n',
     'twice.uvl': 'features\n    A\n        optional\n            Bee\n            Bee\n',
@@ -69,6 +70,12 @@ test('a sample model with numbers runs on Z3 without choosing it', async ({ vsco
   await expect(vscode.status).toContainText('Valid model', { timeout: 60_000 });
   await run(vscode, 'Satisfiable');
   await expect(vscode.results.locator('body')).toContainText(/True\s*Solver: Z3/);
+});
+
+test('says why it cannot count infinite configurations', async ({ vscode }) => {
+  await vscode.openValid('infinite.uvl');
+  await run(vscode, 'Number of configurations');
+  await expect(vscode.results.locator('body')).toContainText("infinite configurations, because the Integer feature 'Stock'");
 });
 
 test('shows the problems of a model until they are solved', async ({ vscode }) => {
