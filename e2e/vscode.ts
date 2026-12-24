@@ -48,6 +48,8 @@ export interface VSCode {
   /** Accepts the file name that is offered, and reads the file. */
   saved(name: string): Promise<Buffer>;
   file(name: string): string;
+  /** Leaves only one view of flamapy open, so that all its rows are there. */
+  onlyView(name: string): Promise<Locator>;
 }
 
 export async function launch(files: Record<string, string>, extraArgs: string[] = []): Promise<VSCode & { close(): Promise<void> }> {
@@ -96,16 +98,20 @@ export async function launch(files: Record<string, string>, extraArgs: string[] 
     results: webview('[src*="purpose=webviewView"]'),
     status: page.locator('.part.statusbar'),
     async command(name) {
-      await page.keyboard.press('F1');
-      await input.waitFor();
-      await input.fill(`>Flamapy: ${name}`);
-      await rows.filter({ hasText: name }).first().click();
+      // A view that takes the focus at that moment closes the list: then, again.
+      const timeout = 3000;
+      await expect(async () => {
+        await page.keyboard.press('F1');
+        await input.fill(`>Flamapy: ${name}`, { timeout });
+        await rows.filter({ hasText: name }).first().click({ timeout });
+      }).toPass({ timeout: 20_000 });
     },
     async pick(option) {
       await rows.filter({ hasText: option }).first().click();
     },
     async answer(text) {
       await input.waitFor();
+      await expect(input).not.toHaveValue(/^>/); // the list of commands closes first
       if (text !== undefined) await input.fill(text);
       await input.press('Enter');
     },
@@ -119,6 +125,14 @@ export async function launch(files: Record<string, string>, extraArgs: string[] 
     async openValid(name) {
       await vscode.open(name);
       await expect(vscode.status).toContainText('Valid model', { timeout: 60_000 });
+    },
+    async onlyView(name) {
+      const headers = page.locator('.sidebar .pane-header');
+      for (const header of await headers.all()) {
+        const isIt = (await header.getAttribute('aria-label'))?.startsWith(name);
+        if ((await header.getAttribute('aria-expanded')) !== String(Boolean(isIt))) await header.click({ position: { x: 60, y: 8 } });
+      }
+      return page.getByRole('tree', { name });
     },
     async saved(name) {
       await expect(input).toHaveValue(new RegExp(`${name.replaceAll('.', '\\.')}$`));

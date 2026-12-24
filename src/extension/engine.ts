@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker as Thread } from 'node:worker_threads';
@@ -35,13 +36,21 @@ function startThread(script: string, workerData: unknown, onCrash: () => void): 
 
 /** `dist` is the folder of the built extension. */
 export function createEngine(dist: string, settings: PluginSettings): Engine {
-  const url = (file: string) => pathToFileURL(path.join(dist, 'engine', file)).href;
+  // UVengine and what it needs, which load with the first product line.
+  const productWheels = readdirSync(path.join(dist, 'engine/products')).map((file) => url(`products/${file}`));
+  function url(file: string): string {
+    return pathToFileURL(path.join(dist, 'engine', file)).href + (file === '' ? '/' : '');
+  }
   return createWorkerServices(settings, (pluginChoices): WorkerClient => {
     const client = createWorkerClient({
       createWorker: () =>
         startThread(
           path.join(dist, 'engine.js'),
-          { pyodide: url('pyodide/pyodide.mjs'), scripts: [url('webworker.js')] },
+          {
+            pyodide: url('pyodide/pyodide.mjs'),
+            scripts: [url('webworker.js'), url('products.js')],
+            productAssets: { folder: url(''), wheels: productWheels },
+          },
           // E.g. out of memory. If it did not even start, it would not the next time either.
           () => client.getState().isLoaded && client.restart(),
         ),

@@ -7,7 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { runInThisContext } from 'node:vm';
 import { parentPort, workerData } from 'node:worker_threads';
 
-const { scripts, pyodide } = workerData as { scripts: string[]; pyodide: string };
+const { scripts, pyodide, productAssets } = workerData as {
+  scripts: string[];
+  pyodide: string;
+  productAssets: { folder: string; wheels: string[] };
+};
 
 const TYPES: Record<string, string> = { '.wasm': 'application/wasm', '.json': 'application/json' };
 
@@ -15,6 +19,7 @@ const scope = globalThis as unknown as Record<string, unknown> & {
   onmessage?: (event: { data: unknown }) => void;
 };
 scope.self = globalThis;
+scope.productAssets = productAssets; // for products.js
 scope.postMessage = (message: unknown) => parentPort!.postMessage(message);
 
 scope.importScripts = (...urls: string[]) => {
@@ -47,7 +52,13 @@ process.on('uncaughtException', (error) => console.error(error));
 // Messages wait in the port until there is a listener.
 void import(pyodide).then(({ loadPyodide }) => {
   scope.loadPyodide = (options: { indexURL: string }) =>
-    loadPyodide({ ...options, indexURL: fileURLToPath(options.indexURL) });
+    loadPyodide({
+      ...options,
+      indexURL: fileURLToPath(options.indexURL),
+      // VS Code has no output for a thread: without these, a print in Python is an error.
+      stdout: (text: string) => console.log(text),
+      stderr: (text: string) => console.error(text),
+    });
   (scope.importScripts as (...urls: string[]) => void)(...scripts);
   parentPort!.on('message', (data) => scope.onmessage?.({ data }));
 });

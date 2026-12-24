@@ -1,0 +1,26 @@
+{
+  "file": "model.uvl",
+  "config": {
+    "Ice Cream": true,
+    "Category": true,
+    "Popsicle": true,
+    "Flavors": [
+      {
+        "Flavors": true,
+        "Lemon": true
+      },
+      {
+        "Flavors": true,
+        "Chocolate": true,
+        "White": true
+      },
+      {
+        "Flavors": true,
+        "Vanilla": true
+      }
+    ],
+    "Container": true,
+    "Stick": true,
+    "Name of customer": "Josemi"
+  }
+}

@@ -1,0 +1,10 @@
+version: "3.6"
+name: MyWebSite
+services:
+    webApp:
+        build: 
+            context: https://github.com/jmhorcas/mywebsite.git#main
+    nginx:
+        build: 
+            context: nginx/
+            dockerfile: Dockerfile.yaml

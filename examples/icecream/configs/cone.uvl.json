@@ -1,0 +1,26 @@
+{
+  "file": "model.uvl",
+  "config": {
+    "Ice Cream": true,
+    "Category": true,
+    "Scoop": true,
+    "Flavors": [
+      {
+        "Flavors": true,
+        "Lemon": true
+      },
+      {
+        "Flavors": true,
+        "Chocolate": true,
+        "Dark": true
+      },
+      {
+        "Flavors": true,
+        "Vanilla": true
+      }
+    ],
+    "Container": true,
+    "Cone": true,
+    "Name of customer": "Josemi"
+  }
+}

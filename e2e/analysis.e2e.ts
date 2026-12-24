@@ -38,7 +38,7 @@ test.use({
 });
 
 async function run(vscode: VSCode, operation: string): Promise<void> {
-  await vscode.command('Run an Operation');
+  await vscode.command('Run an Operation…');
   await vscode.answer(operation);
 }
 const editor = (vscode: VSCode, text: string) => vscode.page.locator('.editor-instance .view-line', { hasText: text });

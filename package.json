@@ -37,7 +37,6 @@
     "build:assets": "node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && npm run typecheck",
-    "test:python": "python3 -m pytest tests",
     "test:e2e": "playwright test",
     "package": "vsce package --no-dependencies",
     "watch": "node scripts/build-extension.mjs --watch"
@@ -131,6 +130,14 @@
           "name": "Operations"
         },
         {
+          "id": "flamapy.configuration",
+          "name": "Configuration"
+        },
+        {
+          "id": "flamapy.productLine",
+          "name": "Product Line"
+        },
+        {
           "id": "flamapy.metrics",
           "name": "Model Information"
         }
@@ -158,6 +165,14 @@
         "view": "flamapy.metrics",
         "contents": "Open a feature model (a .uvl file) to see its metrics.\n[New Model from a Sample](command:flamapy.newFromSample)",
         "when": "!flamapy.hasModel"
+      },
+      {
+        "view": "flamapy.configuration",
+        "contents": "Open a feature model (a .uvl file) to configure it."
+      },
+      {
+        "view": "flamapy.productLine",
+        "contents": "A product line is a folder with a model (.uvl), its configurations in \"configs\" and Jinja templates in \"templates\".\n[New Product Line from an Example](command:flamapy.newProductLine)"
       }
     ],
     "commands": [
@@ -262,6 +277,96 @@
         "title": "Save a Standalone Web Configurator…",
         "category": "Flamapy",
         "enablement": "flamapy.hasModel"
+      },
+      {
+        "command": "flamapy.newProductLine",
+        "title": "New Product Line from an Example…",
+        "category": "Flamapy",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "flamapy.newConfiguration",
+        "title": "New Configuration…",
+        "category": "Flamapy",
+        "icon": "$(add)"
+      },
+      {
+        "command": "flamapy.editConfiguration",
+        "title": "Open a Configuration…",
+        "category": "Flamapy",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "flamapy.saveConfiguration",
+        "title": "Save the Configuration",
+        "category": "Flamapy",
+        "icon": "$(save)",
+        "enablement": "flamapy.hasConfiguration"
+      },
+      {
+        "command": "flamapy.clearConfiguration",
+        "title": "Clear the Configuration",
+        "category": "Flamapy",
+        "icon": "$(clear-all)",
+        "enablement": "flamapy.hasConfiguration"
+      },
+      {
+        "command": "flamapy.configureStepByStep",
+        "title": "Configure Step by Step…",
+        "category": "Flamapy",
+        "icon": "$(list-ordered)",
+        "enablement": "flamapy.hasConfiguration"
+      },
+      {
+        "command": "flamapy.runConfigurationOperation",
+        "title": "Run an Operation with the Configuration…",
+        "category": "Flamapy",
+        "icon": "$(play)",
+        "enablement": "flamapy.hasConfiguration"
+      },
+      {
+        "command": "flamapy.previewProduct",
+        "title": "Preview a Product…",
+        "category": "Flamapy",
+        "icon": "$(open-preview)",
+        "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.generateProduct",
+        "title": "Generate a Product…",
+        "category": "Flamapy",
+        "icon": "$(run)",
+        "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.generateAllProducts",
+        "title": "Generate All the Products",
+        "category": "Flamapy",
+        "icon": "$(run-all)",
+        "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.toggleFeature",
+        "title": "Select, Deselect or Clear",
+        "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.setFeatureValue",
+        "title": "Set the Value…",
+        "category": "Flamapy",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "flamapy.addInstance",
+        "title": "Add an Instance",
+        "category": "Flamapy",
+        "icon": "$(add)"
+      },
+      {
+        "command": "flamapy.removeInstance",
+        "title": "Remove the Instance",
+        "category": "Flamapy",
+        "icon": "$(trash)"
       }
     ],
     "menus": {
@@ -274,6 +379,16 @@
         {
           "command": "flamapy.runOperation",
           "when": "editorLangId == uvl",
+          "group": "navigation@2"
+        },
+        {
+          "command": "flamapy.previewProduct",
+          "when": "resourceFilename =~ /\\.uvl\\.json$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flamapy.generateProduct",
+          "when": "resourceFilename =~ /\\.uvl\\.json$/",
           "group": "navigation@2"
         }
       ],
@@ -324,9 +439,112 @@
           "command": "flamapy.copyResult",
           "when": "view == flamapy.results",
           "group": "navigation"
+        },
+        {
+          "command": "flamapy.saveConfiguration",
+          "when": "view == flamapy.configuration",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flamapy.configureStepByStep",
+          "when": "view == flamapy.configuration",
+          "group": "navigation@2"
+        },
+        {
+          "command": "flamapy.runConfigurationOperation",
+          "when": "view == flamapy.configuration",
+          "group": "navigation@3"
+        },
+        {
+          "command": "flamapy.newConfiguration",
+          "when": "view == flamapy.configuration",
+          "group": "1@1"
+        },
+        {
+          "command": "flamapy.editConfiguration",
+          "when": "view == flamapy.configuration",
+          "group": "1@2"
+        },
+        {
+          "command": "flamapy.clearConfiguration",
+          "when": "view == flamapy.configuration",
+          "group": "1@3"
+        },
+        {
+          "command": "flamapy.newProductLine",
+          "when": "view == flamapy.productLine",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "flamapy.setFeatureValue",
+          "when": "view == flamapy.configuration && viewItem == typed",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.addInstance",
+          "when": "view == flamapy.configuration && viewItem == repeated",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.removeInstance",
+          "when": "view == flamapy.configuration && viewItem == instance",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.newConfiguration",
+          "when": "view == flamapy.productLine && viewItem == configurations",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.generateAllProducts",
+          "when": "view == flamapy.productLine && viewItem == project",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.previewProduct",
+          "when": "view == flamapy.productLine && viewItem == 'configuration valid'",
+          "group": "inline@1"
+        },
+        {
+          "command": "flamapy.generateProduct",
+          "when": "view == flamapy.productLine && viewItem == 'configuration valid'",
+          "group": "inline@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "flamapy.toggleFeature",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.setFeatureValue",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.addInstance",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.removeInstance",
+          "when": "false"
         }
       ]
     }
   },
-  "activationEvents": []
+  "activationEvents": [
+    "workspaceContains:**/*.uvl"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Products are not generated: the templates can run code.",
+      "restrictedConfigurations": [
+        "flamapy.computeBackend",
+        "flamapy.restApiUrl"
+      ]
+    },
+    "virtualWorkspaces": false
+  }
 }

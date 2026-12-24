@@ -1,0 +1,27 @@
+{
+  "file": "model.uvl",
+  "config": {
+    "DockerCompose": true,
+    "SpecificationVersion": 3.6,
+    "ProjectName": "MyWebSite",
+    "Services": [
+      {
+        "Services": true,
+        "ServiceName": "webApp",
+        "Build": true,
+        "Context": true,
+        "URLGitRepository": "https://github.com/jmhorcas/mywebsite.git",
+        "GitBranch": "main"
+      },
+      {
+        "Services": true,
+        "ServiceName": "nginx",
+        "Build": true,
+        "AlternateDockerFile": true,
+        "DockerFile": "Dockerfile.yaml",
+        "Context": true,
+        "ContextPath": "nginx/"
+      }
+    ]
+  }
+}

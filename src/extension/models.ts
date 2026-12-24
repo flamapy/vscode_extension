@@ -181,6 +181,11 @@ export class Models implements vscode.Disposable {
     }));
   }
 
+  /** The engine with the model that `text` returns, for a model that is not open. */
+  workerFor(text: () => string): EngineWorkerService {
+    return this.makeWorker(text);
+  }
+
   /** How many problems the active model has. */
   problemCount(model: Model): number {
     return this.problems.get(model.uri)?.length ?? 0;

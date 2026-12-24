@@ -2,12 +2,15 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 
 import { Charts } from './charts';
+import { ConfigurationEditor } from './configurationEditor';
 import { createEngine } from './engine';
 import { registerFileCommands } from './files';
 import { registerLanguage } from './language';
 import { Metrics } from './metrics';
 import { Models } from './models';
 import { Operations } from './operations';
+import { ProductLine } from './productLine';
+import { Projects } from './projects';
 import { Results } from './results';
 import { EngineSettings } from './settings';
 import { registerSolverCommand } from './solvers';
@@ -21,7 +24,11 @@ export function activate(context: vscode.ExtensionContext): void {
   const results = new Results();
   const charts = new Charts(context.extensionUri, engine, models, results, settings);
   const operations = new Operations(engine, models, results, settings);
+  const projects = new Projects(models);
   context.subscriptions.push(
+    projects,
+    new ConfigurationEditor(models, projects, results),
+    new ProductLine(context.extensionUri, models, projects),
     engine, models, results, charts, operations,
     new Metrics(models),
     createStatusBar(engine, models, operations),
