@@ -50,6 +50,7 @@ export default {
           ]);
           throw new Error([other, own].map(({ result }) => JSON.parse(result).data).join(' and '));
         })),
+        button('Install Python', attempt(() => worker.call('installPlugin', { wheelRefs: [new URL('a-1.0-py3-none-any.whl', import.meta.url).href] }))),
         button('Undo', async () => documents.undo()),
         button('Export', attempt(async () => shell.files.save('model.json', new Blob([await analysis.exportModel('json')])))),
         button('Problem', async () => shell.problems.set('test', [{ message: 'A problem of the plugin', severity: 'warning', line: 2 }])),

@@ -22,6 +22,18 @@ const KNOWN = 'plugins.known';
 const SETTINGS = 'plugins.settings';
 const EXAMPLE = 'https://www.flamapy.org/flamapyide-plugin-featuredraw/featuredraw.js';
 
+/**
+ * What a plugin may ask of the engine. Its thread has all that Node can do, so what brings code from
+ * outside (`installPlugin`), and the actions of the extension, are not here.
+ */
+const ENGINE_ACTIONS = new Set([
+  'validateModel', 'getModelInformation', 'getMetricNames', 'getMetric', 'getPluginCatalog',
+  'executeFacadeOperation', 'executeFacadeOperationWithConfig', 'executeAttributeOptimization',
+  'downloadFile', 'importModel', 'getFeatureTree', 'getFeatures', 'getNumericalAttributes',
+  'getConfigurationDistribution', 'getFeatureInclusionProbabilities', 'getFeatureFlowMap',
+  'startConfigurator', 'answerQuestion', 'undoAnswer',
+]);
+
 const SEVERITY = {
   error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning, info: vscode.DiagnosticSeverity.Information,
 };
@@ -345,6 +357,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     const { analysis, worker } = model;
     switch (method) {
       case 'engine': {
+        if (!ENGINE_ACTIONS.has(name)) throw new Error('Plugins cannot do that in VS Code.');
         if (other !== undefined) return this.models.workerFor(() => other, model.uri).call(name, args[0]);
         // The validation of VS Code serves for the tab.
         const known = name === 'validateModel' && args[0] === model.document.getText() && (await analysis.ensureValidated());

@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+### Security
+
+- A plugin could install a Python package from an address in the engine, although the guide says that it cannot. Now it can only ask the engine for its analyses.
+
 ## [1.1.1] - 2026-12-24
 
 ### Changed
