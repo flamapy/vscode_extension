@@ -279,7 +279,7 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
 
   // --- What changes -------------------------------------------------------------------
 
-  /** The products that there are, or the one of a configuration, follow what is saved. */
+  /** The products that there are follow what is saved. A configuration only changes its own. */
   private saved({ uri }: vscode.TextDocument): void {
     if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('flamapy', uri).get('generateOnSave', false)) return;
     const isPart = (file: string) => /^(configs\/.*\.uvl\.json|templates\/.*|(?!products\/).*\.uvl|mapping\.csv)$/.test(file);
@@ -291,8 +291,8 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
       if (!project) return;
       const own = project.configurations.filter((configuration) => configuration.uri.toString() === uri.toString());
       const products = new Map(await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(folder, 'products')).then((list) => list, () => []));
-      const asked = (own.length ? own : project.configurations.filter(({ name }) => products.has(name)))
-        .filter(({ check }) => check && check.state !== 'invalid');
+      const asked = (own.length ? own : project.configurations)
+        .filter(({ name, check }) => products.has(name) && check && check.state !== 'invalid');
       if (asked.length === 0) return;
       const done = await this.generate(project, asked, true);
       if (done) vscode.window.setStatusBarMessage(`$(check) Products: ${done.written} file${done.written === 1 ? '' : 's'} written${done.kept ? `, ${done.kept} changed by hand and kept` : ''}`, 5000);

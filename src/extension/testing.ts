@@ -118,7 +118,8 @@ export class ProductTests implements vscode.Disposable {
     } finally {
       run.end();
     }
-    await this.report(project, tested);
+    // The run has ended: it does not wait for the user to close the message.
+    void this.report(project, tested).catch((error: Error) => void vscode.window.showErrorMessage(error.message));
   }
 
   /** What the products that fail have in common. */
