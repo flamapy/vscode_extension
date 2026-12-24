@@ -64,8 +64,9 @@ test.describe('names', () => {
     await field.fill('Location');
     await field.press('Enter');
     await expect.poll(() => read(vscode, 'configs/one.uvl.json')).toContain('"Location": true');
-    expect(read(vscode, 'templates/a.txt.jinja')).toBe('GPS:\n{% if Location %}{{ Screen }}{% endif %}\n');
-    expect(read(vscode, 'mapping.csv')).toBe('Feature, Handler, Value\nLocation,,on\nHD, Screen, hd\n');
+    // VS Code saves one file after another.
+    await expect.poll(() => read(vscode, 'templates/a.txt.jinja')).toBe('GPS:\n{% if Location %}{{ Screen }}{% endif %}\n');
+    await expect.poll(() => read(vscode, 'mapping.csv')).toBe('Feature, Handler, Value\nLocation,,on\nHD, Screen, hd\n');
     await expect.poll(() => read(vscode, 'model.uvl')).toContain('Location => HD');
     // From the name that the mapping gives to HD, to HD in the model.
     await vscode.open('a.txt.jinja');

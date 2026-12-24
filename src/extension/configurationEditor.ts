@@ -67,8 +67,12 @@ type Item =
   | { kind: 'feature'; feature: Feature; parent?: Feature; path: Path }
   | { kind: 'instance'; feature: Feature; path: Path; index: number };
 
+/** Always the same one, to draw only its row again. */
+const STATUS: Item = { kind: 'status' };
+
 export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscode.Disposable {
-  private readonly changed = new vscode.EventEmitter<void>();
+  /** Without an item, for all the rows: VS Code ignores the clicks until it has them again. */
+  private readonly changed = new vscode.EventEmitter<Item | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly view: vscode.TreeView<Item>;
   private readonly subscriptions: vscode.Disposable[];
@@ -214,13 +218,15 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       const decided = await edit(decisionsIn(draft.config, draft.automatic), description);
       const complete = (config: Values) => checkConfiguration(description, config).config;
       let config = decided;
+      let implied: Scope[] | undefined;
       if (!isEmpty(decided)) {
-        const implied = await this.propagate(draft, decided);
+        implied = await this.propagate(draft, decided);
         // With the parents and what is mandatory, too: a template may ask for them.
         config = complete(implied && !implied.some(({ conflict }) => conflict) ? withForced(description, decided, implied) : decided);
       }
       if (draft !== this.draft) return;
       Object.assign(draft, { config, latest: latest ?? draft.latest });
+      if (implied) draft.implied = implied;
       draft.automatic = automaticIn(decided, config);
       if (!draft.document) {
         this.unsaved.set(draft.modelUri.toString(), config);
@@ -452,22 +458,23 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       // However long it takes: the first answer has to start Python.
       void this.reasoner.ask.propagate(description, decided).catch(() => undefined).then(async (implied) => {
         if (turn !== this.updates) return;
+        const isNew = JSON.stringify(implied) !== JSON.stringify(draft.implied);
         draft.implied = implied;
-        this.changed.fire();
+        if (isNew) this.changed.fire(undefined);
         const left = implied && (await this.reasoner.ask.count(description, decided).catch(() => null));
         if (turn !== this.updates) return;
         draft.left = left;
-        this.changed.fire();
+        this.changed.fire(STATUS);
       });
       if (draft.check.state === 'unchecked') {
         void check(draft.worker, draft.description, draft.config).then((result) => {
           if (turn !== this.updates) return;
           draft.check = result;
-          this.changed.fire();
+          this.changed.fire(STATUS);
         }, () => {});
       }
     }
-    this.changed.fire();
+    this.changed.fire(undefined);
   }
 
   private showTitle(): void {
@@ -488,7 +495,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     if (!item) {
       if (draft.problem) return [{ kind: 'reason', message: draft.problem }];
       if (!draft.description) return [];
-      return [{ kind: 'status' }, { kind: 'feature', feature: draft.description.root, path: [] }];
+      return [STATUS, { kind: 'feature', feature: draft.description.root, path: [] }];
     }
     if (item.kind === 'status') {
       const { reasons = [], unchecked = [] } = draft.check ?? {};
