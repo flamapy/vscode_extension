@@ -5,12 +5,13 @@ on:
     branches: [main, develop]
   pull_request:
   workflow_dispatch:
+  workflow_call: # before publishing
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: ${{ github.workflow }}-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
