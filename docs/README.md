@@ -1,4 +1,4 @@
-# Flamapy for VS Code: guide
+# Flamapy IDE for VS Code: guide
 
 One page for each part of the extension. Every command is in the Command Palette (`F1`), under **Flamapy:**.
 

@@ -27,5 +27,5 @@
 
 - The licence is now the GPL 3, because the extension includes UVengine. It was the LGPL 3.
 - flamapy 3.0 and its engine from the flamapy IDE, in a thread of its own. The operations come from the installed solvers.
-- The logo is the one of flamapy.
+- The name is Flamapy IDE for VS Code, and the logo is the one of flamapy. The identifier is still `diversolab.flamapy`, so it updates the versions that are installed.
 - It needs VS Code 1.90 or later.

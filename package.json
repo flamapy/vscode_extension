@@ -1,6 +1,6 @@
 {
   "name": "flamapy",
-  "displayName": "Flamapy",
+  "displayName": "Flamapy IDE for VS Code",
   "description": "Feature models (UVL) in VS Code: editor, graph, charts, analysis with SAT, BDD and Z3, configurator, and product generation with UVengine. Everything runs on your computer.",
   "icon": "files/main_logo.png",
   "repository": {

@@ -1,4 +1,4 @@
-# Flamapy for VS Code
+# Flamapy IDE for VS Code
 
 Feature models in [UVL](https://universal-variability-language.github.io), from the model to the products: write them, analyse them with [flamapy](https://www.flamapy.org), configure them, and generate the products with [UVengine](https://github.com/UVengine/uvengine).
 
