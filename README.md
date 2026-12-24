@@ -2,7 +2,7 @@
 
 Feature models in [UVL](https://universal-variability-language.github.io), from the model to the products: write them, analyse them with [flamapy](https://www.flamapy.org), configure them, and generate the products with [UVengine](https://github.com/UVengine/uvengine).
 
-Everything runs on your computer, inside VS Code. There is nothing else to install, no server and no telemetry. Your models only leave the computer when you ask for it (a link, UVLHub or a REST server of flamapy).
+Everything runs on your computer, inside VS Code. There is nothing else to install, no server and no telemetry. Your models only leave the computer when you ask for it (a link, UVLHub, a REST server of flamapy or a plugin that you install).
 
 **[Read the guide](docs/README.md)**: one page for each part of the extension. **Flamapy: Open the Guide** opens it inside VS Code.
 
@@ -25,6 +25,7 @@ Everything runs on your computer, inside VS Code. There is nothing else to insta
 - **Operations**: those of every installed solver, in the Flamapy view of the activity bar. The solver is chosen by flamapy (*Auto*) or by you: SAT, BDD and Z3 come installed, and SDD, #SAT and others can be added with **Install or Remove Solvers…**. A notification lets you stop a long operation.
 - **Graph**: the tree of features, with the attributes, the types, the direction and the levels that you choose. From it you can go to a feature in the text, add one below it, or rename it.
 - **Charts**: the configuration distribution, the inclusion probabilities, the feature flow map, and the optimization of attributes.
+- **Plugins**: those of the [web IDE](https://ide.flamapy.org) work here too. **Manage Plugins…** installs them from their address, such as [FeatureDraw](https://www.flamapy.org/flamapyide-plugin-featuredraw/), to draw the model and change it from the drawing.
 - **Model information**: the metrics of the model, one by one.
 - **Import and export**: AFM, FeatureIDE, Glencoe, JSON, SPLOT and UVL. You can also copy a link that opens the model in [ide.flamapy.org](https://ide.flamapy.org), send it to [UVLHub](https://www.uvlhub.io), and save a standalone web configurator.
 

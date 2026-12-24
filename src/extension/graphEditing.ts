@@ -71,6 +71,15 @@ async function changeGroup(context: NodeContext, optional: boolean): Promise<voi
   await vscode.workspace.applyEdit(editOf(document, setOptional(document.getText(), name, optional)));
 }
 
+/** In the whole product line. A name that is not possible is an error. */
+export async function renameEverywhere(model: vscode.Uri, feature: string, newName: string): Promise<void> {
+  const { uri, name } = await locate(model, feature);
+  const place = await placeOfFeature(uri, name);
+  if (!place) throw new Error(`'${feature}' is not in the text of the model any more.`);
+  const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', uri, place.range.start, newName);
+  await vscode.workspace.applyEdit(edit, { isRefactoring: true });
+}
+
 /** The menu of the features in the graph. All of them change the text of the model. */
 export function registerGraphEditing(): vscode.Disposable {
   const askName = async (title: string, model: vscode.Uri, value = '') => {
@@ -94,12 +103,8 @@ export function registerGraphEditing(): vscode.Disposable {
     }),
     registerCommand('renameFeature', async ({ feature, model }: NodeContext) => {
       const { uri, name } = await locate(vscode.Uri.parse(model), feature);
-      const place = await placeOfFeature(uri, name);
-      if (!place) throw new Error(`'${feature}' is not in the text of the model any more.`);
       const newName = await askName(`Rename '${feature}'`, uri, name);
-      if (!newName || newName === name) return;
-      const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', uri, place.range.start, newName);
-      await vscode.workspace.applyEdit(edit, { isRefactoring: true });
+      if (newName && newName !== name) await renameEverywhere(uri, name, newName);
     }),
     registerCommand('makeFeatureMandatory', (context: NodeContext) => changeGroup(context, false)),
     registerCommand('makeFeatureOptional', (context: NodeContext) => changeGroup(context, true)),

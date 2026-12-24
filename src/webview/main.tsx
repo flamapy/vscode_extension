@@ -11,6 +11,7 @@ import type { OperationRun } from '@flamapy/ide-plugin-api';
 import { marksOf } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/marks';
 import { nameOfNode } from '../product/uvlTree';
 import type { FromChart, ToChart } from '../shared/charts';
+import { useDarkClass } from './dark';
 import './main.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromChart): void };
@@ -18,20 +19,6 @@ const vscode = acquireVsCodeApi();
 
 async function saveFile(name: string, data: Blob): Promise<void> {
   vscode.postMessage({ type: 'save', name, data: new Uint8Array(await data.arrayBuffer()) });
-}
-
-function useDarkClass(): void {
-  useEffect(() => {
-    const update = () => {
-      const { classList } = document.body;
-      const light = classList.contains('vscode-light') || classList.contains('vscode-high-contrast-light');
-      document.documentElement.classList.toggle('dark', !light);
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
 }
 
 /** The feature of the node of the graph that has an element. */

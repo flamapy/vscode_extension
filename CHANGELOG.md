@@ -4,6 +4,7 @@
 
 ### Added
 
+- The plugins of the web IDE work here too, from the same address. For example FeatureDraw, to draw the model, change it from the drawing, and save the drawing. **Manage Plugins…** installs them.
 - From the graph: delete a feature, with what it takes with it shown before, and make a feature mandatory or optional.
 - The graph marks the features that an operation finds.
 - A message when flamapy cannot start, with the reason and a button to start it again.

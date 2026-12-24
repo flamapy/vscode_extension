@@ -32,7 +32,7 @@
     "wheels": "make -C flamapy-ide build-wheels && node scripts/fetch-wheels.mjs",
     "build": "npm run build:extension && npm run build:webview && npm run build:assets",
     "build:extension": "node scripts/build-extension.mjs",
-    "build:webview": "vite build",
+    "build:webview": "vite build && vite build --mode plugins",
     "build:assets": "node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && npm run typecheck",
@@ -500,6 +500,49 @@
         "command": "flamapy.restartEngine",
         "title": "Start the Engine Again",
         "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.openPlugins",
+        "title": "Open the Plugins",
+        "category": "Flamapy",
+        "icon": "$(extensions)"
+      },
+      {
+        "command": "flamapy.managePlugins",
+        "title": "Manage Plugins…",
+        "category": "Flamapy",
+        "icon": "$(extensions)"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "flamapy.plugins",
+        "displayName": "Flamapy Plugins",
+        "selector": [
+          {
+            "filenamePattern": "*.uvl"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "flamapy.leaveUndoToPlugin",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "activeCustomEditorId == 'flamapy.plugins'"
+      },
+      {
+        "command": "flamapy.leaveRedoToPlugin",
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "when": "activeCustomEditorId == 'flamapy.plugins'"
+      },
+      {
+        "command": "flamapy.leaveRedoToPlugin",
+        "key": "ctrl+y",
+        "when": "activeCustomEditorId == 'flamapy.plugins'"
       }
     ],
     "menus": {
@@ -542,6 +585,11 @@
           "command": "flamapy.exportModel",
           "when": "view == flamapy.operations",
           "group": "2@1"
+        },
+        {
+          "command": "flamapy.managePlugins",
+          "when": "view == flamapy.operations",
+          "group": "1@1"
         },
         {
           "command": "flamapy.copyLink",

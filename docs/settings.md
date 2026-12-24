@@ -15,6 +15,7 @@ Nothing, unless you ask for it. There is no server and no telemetry. A model is 
 - set `flamapy.computeBackend` to `remote`
 - copy a link and give it to someone
 - send it to UVLHub
+- open it with a [plugin](plugins.md) that you installed, if that plugin sends it to its site
 
 The defects, the configuration editor, the comparison and the products are always worked out on your computer. A workspace that you do not trust cannot change where the operations run, nor generate or test products.
 

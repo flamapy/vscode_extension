@@ -18,6 +18,7 @@
       "@flamapy/ide-plugin-api": ["./flamapy-ide/packages/ide-plugin-api/src/index.ts"],
       "react": ["./flamapy-ide/node_modules/@types/react"],
       "react/*": ["./flamapy-ide/node_modules/@types/react/*"],
+      "react-dom": ["./flamapy-ide/node_modules/@types/react-dom"],
       "react-dom/*": ["./flamapy-ide/node_modules/@types/react-dom/*"]
     }
   },

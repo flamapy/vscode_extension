@@ -12,6 +12,7 @@ One page for each part of the extension. Every command is in the Command Palette
 | [Many configurations](many-configurations.md) | Creating configurations for testing, features that none uses, and the table of configurations |
 | [Testing the products](testing-products.md) | Running a command in each product, and finding the features that make some fail |
 | [Import, export and sharing](sharing.md) | Other formats, links, UVLHub and the web configurator |
+| [Plugins](plugins.md) | Installing the plugins of the web IDE, such as FeatureDraw |
 | [Settings and privacy](settings.md) | Where the operations run, and what leaves your computer |
 
 **Open the Guide** opens this page inside VS Code.

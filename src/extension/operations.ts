@@ -34,6 +34,9 @@ export class Operations implements vscode.TreeDataProvider<Item>, vscode.Disposa
   readonly onDidRun = this.ran.event;
   private readonly subscriptions: vscode.Disposable[];
 
+  /** Set by what has the plugins. */
+  pluginViews: () => Array<{ id: string; title: string; plugin: string }> = () => [];
+
   constructor(
     private readonly engine: Engine,
     private readonly models: Models,
@@ -91,15 +94,29 @@ export class Operations implements vscode.TreeDataProvider<Item>, vscode.Disposa
     const charts = CHARTS.filter(({ solvers }) => !solvers || solvers.some((name) => installed.includes(name)));
     return [
       solver,
-      group('Views', charts.map(({ command, label, icon }) => {
-        const result = new Item(label);
-        result.iconPath = new vscode.ThemeIcon(icon);
-        result.command = { command: `flamapy.${command}`, title: label };
-        return result;
-      })),
+      group('Views', [
+        ...charts.map(({ command, label, icon }) => {
+          const result = new Item(label);
+          result.iconPath = new vscode.ThemeIcon(icon);
+          result.command = { command: `flamapy.${command}`, title: label };
+          return result;
+        }),
+        ...this.pluginViews().map(({ id, title, plugin }) => {
+          const result = new Item(title);
+          result.description = plugin;
+          result.iconPath = new vscode.ThemeIcon('extensions');
+          result.command = { command: 'flamapy.openPlugins', title, arguments: [id] };
+          return result;
+        }),
+      ]),
       group('Analysis', this.analysis().map(operationItem)),
       group('Structure', this.structural().map(operationItem)),
     ];
+  }
+
+  /** Reads the views and the operations again. */
+  refresh(): void {
+    this.changed.fire();
   }
 
   solverLabel(): string {
@@ -148,11 +165,16 @@ export class Operations implements vscode.TreeDataProvider<Item>, vscode.Disposa
         model.analysis.runOperation({ ...operation, args: { ...operation.args, ...args } }));
       await this.results.show(operation.label, result);
       if (model.store.version === version) {
-        this.ran.fire({ model, run: { id: operation.method ?? operation.label, label: operation.label, args: { ...operation.args, ...args }, result } });
+        this.notifyRun(model, { id: operation.method ?? operation.label, label: operation.label, args: { ...operation.args, ...args }, result });
       }
     } catch (error) {
       await this.results.show(operation.label, model.analysis.describeError(error));
     }
+  }
+
+  /** Tells who shows something about the last result. */
+  notifyRun(model: Model, run: OperationRun): void {
+    this.ran.fire({ model, run });
   }
 
   dispose(): void {

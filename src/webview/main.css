@@ -27,3 +27,20 @@ body {
 .graph .rd3t-leaf-node text {
   cursor: pointer;
 }
+
+/* The tab of the plugins. */
+.plugin-bar,
+.plugin-panel {
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-foreground);
+  border: 0 solid var(--vscode-panel-border);
+}
+.plugin-bar {
+  border-width: 0 0 1px;
+}
+footer.plugin-bar {
+  border-width: 1px 0 0;
+}
+.plugin-panel {
+  border-width: 0 0 0 1px;
+}

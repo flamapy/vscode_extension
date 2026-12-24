@@ -24,6 +24,8 @@ cpSync(`${ide}public/pyodide`, `${engine}pyodide`, {
   recursive: true,
   filter: (file) => !/\.d\.ts$|pyodide\.js$/.test(file),
 });
+// What the plugins of the web IDE import.
+cpSync(`${ide}public/shared`, `${root}dist/shared`, { recursive: true });
 cpSync(manifest, `${engine}wheels/${basename(manifest)}`);
 for (const wheel of new Set(wheels)) {
   if (existsSync(`${ide}public/flamapy/${wheel}`)) {

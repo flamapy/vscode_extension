@@ -17,6 +17,7 @@ import { registerGraphEditing } from './graphEditing';
 import { registerNavigation } from './navigation';
 import { registerOutline } from './outline';
 import { Operations } from './operations';
+import { Plugins } from './plugins';
 import { ProductLine } from './productLine';
 import { Projects } from './projects';
 import { Reasoner } from './reasoner';
@@ -34,6 +35,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const results = new Results();
   const charts = new Charts(context.extensionUri, engine, models, results, settings, context.globalState);
   const operations = new Operations(engine, models, results, settings);
+  const plugins = new Plugins(context.extensionUri, engine, models, operations, results, settings, context.globalState);
+  operations.pluginViews = () => plugins.views();
   const reasoner = new Reasoner(path.join(context.extensionPath, 'dist'));
   // The defects and the use of the features may take seconds: the editor does not wait for them.
   const background = new Reasoner(path.join(context.extensionPath, 'dist'));
@@ -48,6 +51,7 @@ export function activate(context: vscode.ExtensionContext): void {
     new ProductTests(projects, productLine, results, reasoner),
     new ConfigurationMap(projects, pickProject),
     registerCompareCommand(models, results, reasoner, projects),
+    plugins, plugins.onDidChange(() => operations.refresh()),
     engine, reasoner, background, models, results, charts, operations,
     operations.onDidRun(({ model, run }) => charts.showRun(model, run)),
     new Metrics(models),

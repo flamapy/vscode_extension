@@ -182,7 +182,7 @@ export class Models implements vscode.Disposable {
   }
 
   /** Other documents and views do not change which model is active. */
-  private activate(document: vscode.TextDocument | undefined): void {
+  activate(document: vscode.TextDocument | undefined): void {
     const model = document && this.add(document);
     if (!model || model === this.active) return;
     this.active = model;
