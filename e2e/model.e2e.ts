@@ -7,6 +7,21 @@ const problems = async (vscode: VSCode) => {
 };
 const read = (vscode: VSCode, file: string) => readFileSync(vscode.file(file), 'utf8');
 
+test.describe('defects with numbers', () => {
+  test.use({
+    files: { 'prices.uvl': 'features\n    Shop\n        optional\n            Pay {Price 5}\n            Gold {Price 50}\nconstraints\n    sum(Price) < 20\n' },
+  });
+
+  test('are underlined, with their reasons', async ({ vscode }) => {
+    const { page } = vscode;
+    await vscode.openValid('prices.uvl');
+    await page.keyboard.press(`${MOD}+Shift+M`);
+    await expect(page.locator('.markers-panel')).toContainText("'Gold' is dead: no product can have it. Because of:");
+    await expect(page.locator('.markers-panel')).not.toContainText("'Pay'");
+    await expect(page.locator('.editor-instance .squiggly-warning').first()).toBeVisible();
+  });
+});
+
 test.describe('defects', () => {
   test.use({
     files: { 'phone.uvl': 'features\n    Phone\n        mandatory\n            Screen\n        optional\n            GPS\n            Old\nconstraints\n    Screen => GPS\n    !Old\n    Old => GPS\n' },
