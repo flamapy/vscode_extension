@@ -239,7 +239,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     return next;
   }
 
-  /** Undefined when the engine cannot say it now. */
+  /** For a change, which does not wait long. Undefined when there is no answer yet. */
   private async propagate(draft: Draft, decided: Values): Promise<Scope[] | undefined> {
     const answer = this.reasoner.ask.propagate(draft.description!, decided).catch(() => undefined);
     return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(resolve, PATIENCE_MS))]);
@@ -449,7 +449,8 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       const turn = ++this.updates;
       const { description } = draft;
       const decided = decisionsIn(draft.config, draft.automatic);
-      void this.propagate(draft, decided).then(async (implied) => {
+      // However long it takes: the first answer has to start Python.
+      void this.reasoner.ask.propagate(description, decided).catch(() => undefined).then(async (implied) => {
         if (turn !== this.updates) return;
         draft.implied = implied;
         this.changed.fire();

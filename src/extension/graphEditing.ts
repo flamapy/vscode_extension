@@ -22,7 +22,7 @@ export function registerGraphEditing(): vscode.Disposable {
   const askName = async (title: string, model: vscode.Uri, value = '') => {
     const taken = new Set(uvlNames((await vscode.workspace.openTextDocument(model)).getText()).uses.map(({ name }) => name));
     return vscode.window.showInputBox({
-      title, value, prompt: 'Name of the feature',
+      title, value, prompt: 'Name of the feature', ignoreFocusOut: true, // the graph may take it back
       validateInput: (name) => nameProblem(name) ?? (name !== value && taken.has(name) ? `There is already a feature '${name}'.` : undefined),
     });
   };
@@ -31,7 +31,7 @@ export function registerGraphEditing(): vscode.Disposable {
     registerCommand('addChildFeature', async ({ feature, model }: NodeContext) => {
       const parent = await locate(vscode.Uri.parse(model), feature);
       const title = `New feature below '${feature}'`;
-      const group = await vscode.window.showQuickPick(GROUP_NAMES.map((label) => ({ label, description: GROUP_HELP[label] })), { title });
+      const group = await vscode.window.showQuickPick(GROUP_NAMES.map((label) => ({ label, description: GROUP_HELP[label] })), { title, ignoreFocusOut: true });
       const name = group && (await askName(title, parent.uri));
       if (!name) return;
       const document = await vscode.workspace.openTextDocument(parent.uri);

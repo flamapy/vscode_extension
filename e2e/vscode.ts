@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -155,7 +156,9 @@ export async function launch(files: Record<string, string>, trusted = true): Pro
     async close() {
       // At once: closing would ask about the files that are not saved.
       const ended = new Promise((resolve) => app.process().once('exit', resolve));
-      app.process().kill('SIGKILL');
+      // Windows leaves alive what a process started: the engine, too.
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(app.process().pid), '/T', '/F']);
+      else app.process().kill('SIGKILL');
       await ended;
       await rm(home, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
     },

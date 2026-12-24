@@ -69,11 +69,18 @@ test.describe('one model', () => {
     await vscode.openValid('model.uvl');
     await vscode.command('Feature model graph');
     const node = (name: string) => vscode.chart.locator('g.rd3t-node, g.rd3t-leaf-node').locator('text', { hasText: name });
-    await node('GPS').click();
-    await expect(vscode.status).toContainText('Ln 5, Col');
+    // The graph moves for a moment when it opens, and a slow machine may miss a click.
+    await expect(async () => {
+      await node('GPS').click();
+      await expect(vscode.status).toContainText('Ln 5, Col', { timeout: 3000 });
+    }).toPass({ timeout: 30_000 });
     const menu = async (name: string, item: string) => {
-      await node(name).click({ button: 'right' });
-      await page.locator('.context-view').getByText(item).click();
+      const entry = page.locator('.context-view').getByText(item);
+      await expect(async () => {
+        if (!(await entry.isVisible())) await node(name).click({ button: 'right', timeout: 3000 });
+        await entry.click({ timeout: 3000, delay: 100 });
+        await expect(entry).toBeHidden({ timeout: 1000 });
+      }).toPass({ timeout: 30_000 });
     };
     await menu('Phone', 'Add a Child Feature');
     await vscode.pick('optional');
