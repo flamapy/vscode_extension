@@ -108,12 +108,13 @@ test.describe('one model', () => {
     await menu(vscode, 'Screen', 'Make the Feature Mandatory');
     await expect.poll(text).toContain('        mandatory\n            Screen {Price 3}\n        optional\n            GPS\nconstraints');
     await expect(vscode.status).toContainText('Valid model');
-    // The graph gets it later than the text.
-    await expect(async () => {
+    // The graph gets it later than the text, and a menu that is open goes when it is drawn again.
+    const menuWith = (name: string, item: string) => expect(async () => {
       await page.keyboard.press('Escape');
-      await node(vscode, 'Screen').click({ button: 'right', timeout: 3000 });
-      await expect(page.locator('.context-view').getByText('Make the Feature Optional')).toBeVisible({ timeout: 1000 });
+      await node(vscode, name).click({ button: 'right', timeout: 3000 });
+      await expect(page.locator('.context-view').getByText(item)).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 30_000 });
+    await menuWith('Screen', 'Make the Feature Optional');
     await page.keyboard.press('Escape');
 
     const dialog = page.locator('.monaco-dialog-box');
@@ -123,15 +124,14 @@ test.describe('one model', () => {
     await expect(dialog).toContainText('templates/a.txt.jinja');
     await expect(dialog).not.toContainText('configs/b.uvl.json');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
-    expect(await text()).toContain('GPS');
+    await expect.poll(text).toContain('GPS => Screen');
     await menu(vscode, 'GPS', 'Delete the Feature');
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect.poll(text).toBe('features\n    Phone\n        mandatory\n            Screen {Price 3}\nconstraints\n    Phone => Screen\n');
     await expect(node(vscode, 'GPS')).toHaveCount(0);
 
     // The root stays, and one step of undo brings the feature back.
-    await node(vscode, 'Phone').click({ button: 'right' });
-    await expect(page.locator('.context-view').getByText('Rename the Feature')).toBeVisible();
+    await menuWith('Phone', 'Rename the Feature');
     await expect(page.locator('.context-view').getByText('Delete the Feature')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await line(vscode, 'Phone => Screen').click();
