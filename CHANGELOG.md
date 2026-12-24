@@ -6,6 +6,16 @@
 
 - A plugin could install a Python package from an address in the engine, although the guide says that it cannot. Now it can only ask the engine for its analyses.
 
+### Changed
+
+- flamapy 3.0.0.dev3.
+
+### Fixed
+
+- The limits of a Real feature were infinite when they had more than four decimals or were strict, as in `T < 5`.
+- `sum` and `avg` take an attribute that is inside another one, as in `sum(cost.price)`.
+- When Z3 could not decide, the answer was that there were no configurations. Now it says that it could not.
+
 ## [1.1.1] - 2026-12-24
 
 ### Changed
