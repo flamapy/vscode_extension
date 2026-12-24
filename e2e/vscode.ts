@@ -74,6 +74,8 @@ export async function launch(files: Record<string, string>, trusted = true): Pro
       `--extensions-dir=${process.env.E2E_EXTENSIONS ?? `${home}/ext`}`,
       ...(process.env.E2E_EXTENSIONS ? [] : [`--extensionDevelopmentPath=${ROOT}`]),
       ...(trusted ? ['--disable-workspace-trust'] : []),
+      // The machines of GitHub do not allow the sandbox of Chromium.
+      ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []),
       '--skip-welcome',
       '--skip-release-notes',
       '--disable-updates',

@@ -9,7 +9,8 @@ export default defineConfig({
   timeout: 90_000, // each test starts VS Code and the engine
   expect: { timeout: 10_000 },
   fullyParallel: true,
-  workers: 4,
+  workers: process.env.CI ? 2 : 4,
+  retries: process.env.CI ? 1 : 0, // the machines of GitHub are slow at times
   forbidOnly: Boolean(process.env.CI),
   use: { actionTimeout: 10_000 },
   reporter: 'list',
