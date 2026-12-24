@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { inConfiguration, inMapping, inModel, inTemplate, type Place } from './rename';
-import { nameProblem, uvlNames } from './uvlNames';
+import { nameProblem, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 
 const apply = (text: string, places: Place[]) =>
   [...places].reverse().reduce((result, { start, end, newText }) => result.slice(0, start) + newText + result.slice(end), text);

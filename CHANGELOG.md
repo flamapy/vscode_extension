@@ -1,5 +1,12 @@
 # Change Log
 
+## [Unreleased]
+
+### Added
+
+- From the graph: delete a feature, with what it takes with it shown before, and make a feature mandatory or optional.
+- A message when flamapy cannot start, with the reason and a button to start it again.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

@@ -38,11 +38,34 @@ function featureOf(element: Element): string | undefined {
   return text ? nameOfNode(text) : undefined;
 }
 
+interface TreeNode {
+  name: string;
+  attributes?: { isMandatory?: boolean; isOptional?: boolean };
+  children?: TreeNode[];
+}
+
+function nodeOf(tree: TreeNode, name: string): TreeNode | undefined {
+  if (tree.name === name) return tree;
+  for (const child of tree.children ?? []) {
+    const found = nodeOf(child, name);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** What the menu of a feature depends on. */
+function menuOf(tree: TreeNode, feature: string | undefined) {
+  if (!feature) return {};
+  if (feature === tree.name) return { flamapyPlace: 'root' };
+  const { isMandatory, isOptional } = nodeOf(tree, feature)?.attributes ?? {};
+  return { flamapyPlace: isMandatory ? 'mandatory' : isOptional ? 'optional' : 'group' };
+}
+
 function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
   const { kind, data } = message;
   switch (kind) {
     case 'graph': {
-      const { tree, constraints, model, options } = data as { tree: unknown; constraints: string[]; model: string; options?: unknown };
+      const { tree, constraints, model, options } = data as { tree: TreeNode; constraints: string[]; model: string; options?: unknown };
       // The graph reads its options once, when it opens.
       const settings = {
         get: (_key: string, byDefault: unknown) => options ?? byDefault,
@@ -58,7 +81,7 @@ function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
           // VS Code reads the attribute after this, to decide what the menu has.
           onContextMenuCapture={({ target, currentTarget }) => {
             const feature = featureOf(target as Element);
-            currentTarget.dataset.vscodeContext = JSON.stringify({ flamapyFeature: Boolean(feature), feature, model, preventDefaultContextMenuItems: true });
+            currentTarget.dataset.vscodeContext = JSON.stringify({ flamapyFeature: Boolean(feature), ...menuOf(tree, feature), feature, model, preventDefaultContextMenuItems: true });
           }}
         >
           <FeatureModelVisualization treeData={tree} constraints={constraints} saveFile={saveFile} settings={settings} />

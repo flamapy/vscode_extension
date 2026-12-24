@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 
 import { featuresOf, isSelected, type Feature, type ModelDescription, type Values } from '../product/model';
 import { inConfiguration, inMapping, inModel, inTemplate, type Place } from '../product/rename';
-import { nameProblem, uvlNames } from '../product/uvlNames';
+import { nameProblem, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import { locate, modelsWith, placeOfFeature, type Declared } from './imports';
 import type { Models } from './models';
 import { CONFIGURATION, describeModel, wordIn, type Project, type Projects } from './projects';

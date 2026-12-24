@@ -14,6 +14,8 @@ If an operation takes a moment, a notification lets you **stop** it.
 
 With *Auto*, flamapy chooses the solver. **Select the Solver…** (or the status bar) lets you choose. SAT, BDD and Z3 come installed. **Install or Remove Solvers…** adds others, such as SDD and #SAT.
 
+If flamapy cannot start, the status bar says so, with the reason under the mouse. Click there, or use **Start the Engine Again**.
+
 ## Graph and charts
 
 Each one opens in a tab next to the model.

@@ -186,7 +186,12 @@
       {
         "view": "flamapy.operations",
         "contents": "Loading flamapy…",
-        "when": "!flamapy.isLoaded"
+        "when": "!flamapy.isLoaded && !flamapy.hasFailed"
+      },
+      {
+        "view": "flamapy.operations",
+        "contents": "Flamapy could not start.\n[Start the Engine Again](command:flamapy.restartEngine)",
+        "when": "flamapy.hasFailed"
       },
       {
         "view": "flamapy.metrics",
@@ -475,6 +480,26 @@
         "command": "flamapy.renameFeature",
         "title": "Rename the Feature…",
         "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.makeFeatureMandatory",
+        "title": "Make the Feature Mandatory",
+        "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.makeFeatureOptional",
+        "title": "Make the Feature Optional",
+        "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.deleteFeature",
+        "title": "Delete the Feature…",
+        "category": "Flamapy"
+      },
+      {
+        "command": "flamapy.restartEngine",
+        "title": "Start the Engine Again",
+        "category": "Flamapy"
       }
     ],
     "menus": {
@@ -703,6 +728,18 @@
         {
           "command": "flamapy.renameFeature",
           "when": "false"
+        },
+        {
+          "command": "flamapy.makeFeatureMandatory",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.makeFeatureOptional",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.deleteFeature",
+          "when": "false"
         }
       ],
       "webview/context": [
@@ -720,6 +757,21 @@
           "command": "flamapy.renameFeature",
           "when": "webviewId == 'flamapy.graph' && flamapyFeature",
           "group": "2_feature@3"
+        },
+        {
+          "command": "flamapy.makeFeatureMandatory",
+          "when": "webviewId == 'flamapy.graph' && flamapyFeature && flamapyPlace == 'optional'",
+          "group": "2_feature@4"
+        },
+        {
+          "command": "flamapy.makeFeatureOptional",
+          "when": "webviewId == 'flamapy.graph' && flamapyFeature && flamapyPlace == 'mandatory'",
+          "group": "2_feature@4"
+        },
+        {
+          "command": "flamapy.deleteFeature",
+          "when": "webviewId == 'flamapy.graph' && flamapyFeature && flamapyPlace != 'root'",
+          "group": "3_delete@1"
         }
       ]
     }

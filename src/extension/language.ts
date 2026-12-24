@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { importOf, uvlName, uvlNames } from '../product/uvlNames';
+import { importOf, uvlName, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import type { Models } from './models';
 
 const BLOCKS: Array<[name: string, snippet: string, detail: string]> = [

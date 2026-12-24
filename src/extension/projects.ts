@@ -6,7 +6,7 @@ import { checkConfiguration, type Check } from '../product/check';
 import { lineOf } from '../product/edit';
 import { featuresOf, parseConfiguration, type ModelDescription, type Values } from '../product/model';
 import { usageOf } from '../product/usage';
-import { uvlNames } from '../product/uvlNames';
+import { uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import type { Models } from './models';
 import type { Reasoner } from './reasoner';
 

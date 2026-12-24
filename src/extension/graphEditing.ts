@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 
-import { addFeature, GROUP_NAMES } from '../product/uvlTree';
-import { nameProblem, uvlNames } from '../product/uvlNames';
+import { addFeature, removeFeature, setOptional } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/edits';
+import { GROUP_NAMES } from '../product/uvlTree';
+import { importOf, nameProblem, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import { registerCommand } from './commands';
 import { locate, openFeature, placeOfFeature } from './imports';
 import { editOf } from './outline';
@@ -16,6 +17,59 @@ const GROUP_HELP: Record<(typeof GROUP_NAMES)[number], string> = {
   mandatory: 'Always with its parent', optional: 'Maybe with its parent',
   alternative: 'Exactly one of the group', or: 'At least one of the group',
 };
+
+/** In the question before deleting. */
+const MOST_NAMES = 8;
+
+/** The text with the line of a feature: also of the root of an imported model, in the one that uses it. */
+async function lineOf({ feature, model }: NodeContext): Promise<{ document: vscode.TextDocument; name: string }> {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(model));
+  if (uvlNames(document.getText()).lines.some((line) => line.feature === feature)) return { document, name: feature };
+  const { uri, name } = await locate(document.uri, feature);
+  return { document: await vscode.workspace.openTextDocument(uri), name };
+}
+
+/** The other files with some of the features: configurations, templates, models that import this one... */
+async function otherFilesWith(document: vscode.TextDocument, features: string[]): Promise<string[]> {
+  const files = new Set<string>();
+  const declared = uvlNames(document.getText()).uses.filter(({ name, declaration }) => declaration && features.includes(name));
+  for (const { start } of declared) {
+    const found = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', document.uri, document.positionAt(start));
+    for (const { uri } of found) if (uri.toString() !== document.uri.toString()) files.add(vscode.workspace.asRelativePath(uri));
+  }
+  return [...files].sort();
+}
+
+async function deleteFeature(context: NodeContext): Promise<void> {
+  const { document, name } = await lineOf(context);
+  const text = document.getText();
+  const { features, constraints, edits } = removeFeature(text, name);
+  const { imports, uses } = uvlNames(text);
+  const from = importOf(imports, name);
+  if (from && uses.some((use) => use.name !== name && importOf(imports, use.name) === from)) {
+    throw new Error(`Other lines use features of '${from.file}'. Change them first.`);
+  }
+  const files = from ? [] : await otherFilesWith(document, features);
+  const parts = [
+    features.length > 1 && `Also what is below it: ${shortList(features.slice(1))}.`,
+    constraints.length > 0 && `And these constraints:\n${constraints.join('\n')}`,
+    files.length > 0 && `These files use what goes, and are not changed:\n${shortList(files, '\n')}`,
+  ].filter(Boolean);
+  if (parts.length > 0) {
+    const answer = await vscode.window.showWarningMessage(`Delete '${context.feature}'?`, { modal: true, detail: parts.join('\n\n') }, 'Delete');
+    if (answer !== 'Delete') return;
+  }
+  if (document.getText() !== text) throw new Error('The model has changed. Try again.');
+  await vscode.workspace.applyEdit(editOf(document, edits));
+}
+
+const shortList = (names: string[], separator = ', ') =>
+  names.slice(0, MOST_NAMES).join(separator) + (names.length > MOST_NAMES ? `${separator}and ${names.length - MOST_NAMES} more` : '');
+
+async function changeGroup(context: NodeContext, optional: boolean): Promise<void> {
+  const { document, name } = await lineOf(context);
+  await vscode.workspace.applyEdit(editOf(document, setOptional(document.getText(), name, optional)));
+}
 
 /** The menu of the features in the graph. All of them change the text of the model. */
 export function registerGraphEditing(): vscode.Disposable {
@@ -35,9 +89,7 @@ export function registerGraphEditing(): vscode.Disposable {
       const name = group && (await askName(title, parent.uri));
       if (!name) return;
       const document = await vscode.workspace.openTextDocument(parent.uri);
-      const places = addFeature(document.getText(), parent.name, name, group.label);
-      if (places.length === 0) throw new Error(`'${feature}' is not in the text of the model any more.`);
-      await vscode.workspace.applyEdit(editOf(document, places));
+      await vscode.workspace.applyEdit(editOf(document, addFeature(document.getText(), parent.name, name, group.label)));
       await openFeature(parent.uri, name, true);
     }),
     registerCommand('renameFeature', async ({ feature, model }: NodeContext) => {
@@ -49,5 +101,8 @@ export function registerGraphEditing(): vscode.Disposable {
       const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', uri, place.range.start, newName);
       await vscode.workspace.applyEdit(edit, { isRefactoring: true });
     }),
+    registerCommand('makeFeatureMandatory', (context: NodeContext) => changeGroup(context, false)),
+    registerCommand('makeFeatureOptional', (context: NodeContext) => changeGroup(context, true)),
+    registerCommand('deleteFeature', deleteFeature),
   );
 }

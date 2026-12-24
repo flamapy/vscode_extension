@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { importOf, uvlNames } from '../product/uvlNames';
+import { importOf, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import { textOf } from './projects';
 
 // The models that import others: `parts.engine as e` is parts/engine.uvl, and the feature

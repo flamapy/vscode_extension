@@ -6,7 +6,7 @@ import { createAnalysisService } from '../../flamapy-ide/packages/plugin-flamapy
 import { markersFrom } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/markers';
 import type { AnalysisService, EngineWorkerService } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
 import type { Engine } from './engine';
-import { uvlNames } from '../product/uvlNames';
+import { uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import { readImports } from './imports';
 import { sharedModelWorker } from './modelWorker';
 import type { EngineSettings } from './settings';

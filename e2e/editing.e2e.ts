@@ -7,6 +7,17 @@ const problems = async (vscode: VSCode) => {
   await vscode.page.keyboard.press(`${MOD}+Shift+M`);
   return vscode.page.locator('.markers-panel');
 };
+const node = (vscode: VSCode, name: string) =>
+  vscode.chart.locator('g.rd3t-node, g.rd3t-leaf-node').locator('text', { hasText: new RegExp(`^${name}$`) });
+/** Runs something of the menu of a feature of the graph. */
+async function menu(vscode: VSCode, name: string, item: string): Promise<void> {
+  const entry = vscode.page.locator('.context-view').getByText(item);
+  await expect(async () => {
+    if (!(await entry.isVisible())) await node(vscode, name).click({ button: 'right', timeout: 3000 });
+    await entry.click({ timeout: 3000, delay: 100 });
+    await expect(entry).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+}
 const save = (vscode: VSCode) => vscode.page.keyboard.press(`${MOD}+S`);
 
 test.describe('one model', () => {
@@ -68,30 +79,64 @@ test.describe('one model', () => {
     const { page } = vscode;
     await vscode.openValid('model.uvl');
     await vscode.command('Feature model graph');
-    const node = (name: string) => vscode.chart.locator('g.rd3t-node, g.rd3t-leaf-node').locator('text', { hasText: name });
     // The graph moves for a moment when it opens, and a slow machine may miss a click.
     await expect(async () => {
-      await node('GPS').click();
+      await node(vscode, 'GPS').click();
       await expect(vscode.status).toContainText('Ln 5, Col', { timeout: 3000 });
     }).toPass({ timeout: 30_000 });
-    const menu = async (name: string, item: string) => {
-      const entry = page.locator('.context-view').getByText(item);
-      await expect(async () => {
-        if (!(await entry.isVisible())) await node(name).click({ button: 'right', timeout: 3000 });
-        await entry.click({ timeout: 3000, delay: 100 });
-        await expect(entry).toBeHidden({ timeout: 1000 });
-      }).toPass({ timeout: 30_000 });
-    };
-    await menu('Phone', 'Add a Child Feature');
+    await menu(vscode, 'Phone', 'Add a Child Feature');
     await vscode.pick('optional');
     await vscode.answer('Night mode');
-    await expect(node('Night mode')).toBeVisible();
-    await menu('GPS', 'Rename the Feature');
+    await expect(node(vscode, 'Night mode')).toBeVisible();
+    await menu(vscode, 'GPS', 'Rename the Feature');
     await vscode.answer('Location');
-    await expect(node('Location')).toBeVisible();
+    await expect(node(vscode, 'Location')).toBeVisible();
     await expect.poll(() => read(vscode, 'configs/a.uvl.json')).toContain('"Location": true');
     expect(read(vscode, 'templates/a.txt.jinja')).toContain('{% if Location %}');
     await expect.poll(() => read(vscode, 'model.uvl')).toContain('            Location\n            "Night mode"\nconstraints');
+  });
+
+  test('makes a feature mandatory and deletes it from the graph, and says before what goes with it', async ({ vscode }) => {
+    const { page } = vscode;
+    const text = async () => {
+      await page.locator('.tab', { hasText: 'model.uvl' }).first().click();
+      await save(vscode);
+      return read(vscode, 'model.uvl');
+    };
+    await vscode.openValid('model.uvl');
+    await vscode.command('Feature model graph');
+    await menu(vscode, 'Screen', 'Make the Feature Mandatory');
+    await expect.poll(text).toContain('        mandatory\n            Screen {Price 3}\n        optional\n            GPS\nconstraints');
+    await expect(vscode.status).toContainText('Valid model');
+    // The graph gets it later than the text.
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await node(vscode, 'Screen').click({ button: 'right', timeout: 3000 });
+      await expect(page.locator('.context-view').getByText('Make the Feature Optional')).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+
+    const dialog = page.locator('.monaco-dialog-box');
+    await menu(vscode, 'GPS', 'Delete the Feature');
+    await expect(dialog).toContainText('GPS => Screen');
+    await expect(dialog).toContainText('configs/a.uvl.json');
+    await expect(dialog).toContainText('templates/a.txt.jinja');
+    await expect(dialog).not.toContainText('configs/b.uvl.json');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    expect(await text()).toContain('GPS');
+    await menu(vscode, 'GPS', 'Delete the Feature');
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(text).toBe('features\n    Phone\n        mandatory\n            Screen {Price 3}\nconstraints\n    Phone => Screen\n');
+    await expect(node(vscode, 'GPS')).toHaveCount(0);
+
+    // The root stays, and one step of undo brings the feature back.
+    await node(vscode, 'Phone').click({ button: 'right' });
+    await expect(page.locator('.context-view').getByText('Rename the Feature')).toBeVisible();
+    await expect(page.locator('.context-view').getByText('Delete the Feature')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await line(vscode, 'Phone => Screen').click();
+    await page.keyboard.press(`${MOD}+Z`);
+    await expect.poll(text).toContain('GPS => Screen');
   });
 });
 
@@ -128,5 +173,18 @@ test.describe('models that import others', () => {
     await vscode.openValid('car.uvl');
     writeFileSync(vscode.file('parts/engine.uvl'), 'features\n    Engine\n        alternative\n            Diesel\n            Gas\n');
     await expect(await problems(vscode)).toContainText("'e.Battery', which is not declared");
+  });
+
+  test('does not delete what others use without saying it', async ({ vscode }) => {
+    const { page } = vscode;
+    await vscode.openValid('car.uvl');
+    await vscode.command('Feature model graph');
+    await menu(vscode, 'e.Engine', 'Delete the Feature');
+    await expect(page.locator('.notifications-toasts')).toContainText("Other lines use features of 'parts/engine.uvl'");
+    await menu(vscode, 'e.Electric', 'Delete the Feature');
+    const dialog = page.locator('.monaco-dialog-box');
+    await expect(dialog).toContainText('car.uvl');
+    await expect(dialog).toContainText('configs/a.uvl.json');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
   });
 });

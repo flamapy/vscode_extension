@@ -1,4 +1,4 @@
-import { uvlName, uvlNames } from './uvlNames';
+import { uvlName, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 
 // Where a feature is in the files of a product line, and what to write there to rename it.
 

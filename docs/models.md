@@ -55,10 +55,12 @@ It is enough to change one of the reasons.
 
 ## Editing from the graph
 
-The [graph](analysis.md) follows the text, and can change it:
+The [graph](analysis.md) follows the text, and can change it. Only the lines that a change needs are written again, so your comments stay.
 
 - Click the **name** of a feature to go to it in the text. The rest of its box folds what is below it.
 - Right-click a feature for **Go to the Feature in the Model**, **Add a Child Feature…** and **Rename the Feature…**. A new feature goes in the group that you choose: the one that there is, or a new one.
+- **Make the Feature Mandatory** or **Make the Feature Optional**: for those that are the other one. Features of an `or`, `alternative` or `[n..m]` group do not have it.
+- **Delete the Feature…** also deletes what is below it and the constraints that name them. Before that, it shows them, and which other files use the features: configurations, templates or models that import this one. Those files are not changed.
 
 `Ctrl+Z` in the text undoes them.
 

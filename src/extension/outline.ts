@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 
-import { addFeature, lastOf, similar, uvlTree, type TreeNode } from '../product/uvlTree';
-import { uvlName, uvlNames } from '../product/uvlNames';
+import { addFeature, uvlTree, type TreeNode } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/edits';
+import { similar } from '../product/uvlTree';
+import { uvlName, uvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
 import type { Place } from '../product/rename';
 
 const UNDECLARED = /'([^']+)', which is not declared/g;
@@ -12,6 +13,11 @@ export function registerOutline(): vscode.Disposable {
     vscode.languages.registerDocumentSymbolProvider('uvl', { provideDocumentSymbols: symbolsOf }, { label: 'Flamapy' }),
     vscode.languages.registerCodeActionsProvider('uvl', { provideCodeActions: fixesFor }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
   );
+}
+
+function lastOf(node: TreeNode): TreeNode {
+  const last = node.children[node.children.length - 1];
+  return last ? lastOf(last) : node;
 }
 
 function symbolsOf(document: vscode.TextDocument): vscode.DocumentSymbol[] {

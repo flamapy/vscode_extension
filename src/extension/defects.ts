@@ -2,8 +2,8 @@ import * as vscode from 'vscode';
 
 import { defectText, hasNumbers, joinDefects, type Defect } from '../product/reasoning';
 import type { ModelDescription } from '../product/model';
-import { importOf, uvlNames, type UvlNames } from '../product/uvlNames';
-import { makeMandatory } from '../product/uvlTree';
+import { importOf, uvlNames, type UvlNames } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/names';
+import { groupOf, setOptional } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/uvl/edits';
 import type { Model, Models } from './models';
 import { editOf } from './outline';
 import { describeModel } from './projects';
@@ -78,11 +78,11 @@ export class Defects implements vscode.CodeActionProvider, vscode.Disposable {
         const text = document.getText();
         const at = document.offsetAt(diagnostic.range.start);
         const feature = uvlNames(text).uses.find(({ start, declaration }) => declaration && start === at)?.name;
-        const places = feature ? makeMandatory(text, feature) : [];
-        if (places.length === 0) return []; // in a group of another kind there is no simple change
+        // In a group of another kind there is no simple change.
+        if (!feature || groupOf(text, feature) !== 'optional') return [];
         const action = new vscode.CodeAction(`Make '${feature}' mandatory`, vscode.CodeActionKind.QuickFix);
         action.diagnostics = [diagnostic];
-        action.edit = editOf(document, places);
+        action.edit = editOf(document, setOptional(text, feature, false));
         return [action];
       }
       if (diagnostic.code !== REDUNDANT) return [];
