@@ -367,6 +367,26 @@
         "title": "Remove the Instance",
         "category": "Flamapy",
         "icon": "$(trash)"
+      },
+      {
+        "command": "flamapy.completeConfiguration",
+        "title": "Complete the Configuration",
+        "category": "Flamapy",
+        "icon": "$(wand)",
+        "enablement": "flamapy.hasConfiguration"
+      },
+      {
+        "command": "flamapy.fixConfiguration",
+        "title": "Fix the Conflicts of the Configuration",
+        "category": "Flamapy",
+        "icon": "$(lightbulb-autofix)",
+        "enablement": "flamapy.hasConfiguration"
+      },
+      {
+        "command": "flamapy.explainFeature",
+        "title": "Why?",
+        "category": "Flamapy",
+        "icon": "$(question)"
       }
     ],
     "menus": {
@@ -474,17 +494,22 @@
           "command": "flamapy.newProductLine",
           "when": "view == flamapy.productLine",
           "group": "navigation"
+        },
+        {
+          "command": "flamapy.completeConfiguration",
+          "when": "view == flamapy.configuration",
+          "group": "1@4"
         }
       ],
       "view/item/context": [
         {
           "command": "flamapy.setFeatureValue",
-          "when": "view == flamapy.configuration && viewItem == typed",
+          "when": "view == flamapy.configuration && viewItem =~ /^typed/",
           "group": "inline"
         },
         {
           "command": "flamapy.addInstance",
-          "when": "view == flamapy.configuration && viewItem == repeated",
+          "when": "view == flamapy.configuration && viewItem =~ /^repeated/",
           "group": "inline"
         },
         {
@@ -511,6 +536,21 @@
           "command": "flamapy.generateProduct",
           "when": "view == flamapy.productLine && viewItem == 'configuration valid'",
           "group": "inline@2"
+        },
+        {
+          "command": "flamapy.fixConfiguration",
+          "when": "view == flamapy.configuration && viewItem == conflict",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.completeConfiguration",
+          "when": "view == flamapy.configuration && viewItem == incomplete",
+          "group": "inline"
+        },
+        {
+          "command": "flamapy.explainFeature",
+          "when": "view == flamapy.configuration && viewItem =~ /forced$/",
+          "group": "inline@9"
         }
       ],
       "commandPalette": [
@@ -528,6 +568,10 @@
         },
         {
           "command": "flamapy.removeInstance",
+          "when": "false"
+        },
+        {
+          "command": "flamapy.explainFeature",
           "when": "false"
         }
       ]

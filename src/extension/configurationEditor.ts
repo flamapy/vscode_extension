@@ -3,7 +3,9 @@ import * as vscode from 'vscode';
 
 import type { EngineWorkerService, OperationAction } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
 import { checkConfiguration } from '../product/check';
-import { addInstance, groupText, removeInstance, setValue, valuesAt, type Path } from '../product/edit';
+import {
+  addInstance, automaticIn, decisionsIn, groupText, isAutomatic, removeInstance, setValue, valuesAt, withForced, type Path,
+} from '../product/edit';
 import {
   childrenOf,
   configurationText,
@@ -14,6 +16,7 @@ import {
   type Value,
   type Values,
 } from '../product/model';
+import { conflictText, reasoningWith, whyText, type Propagation, type Scope } from '../product/reasoning';
 import { registerCommand } from './commands';
 import type { Model, Models } from './models';
 import { numberProblem } from './operations';
@@ -30,6 +33,9 @@ const OPERATIONS: OperationAction[] = [
   { label: 'Conflict', method: 'conflict' },
 ];
 
+/** The engine may be busy with a long operation. Then the editor goes on without what it implies. */
+const PATIENCE_MS = 1500;
+
 /** The configuration that is edited: of a file, or of the active model and not saved yet. */
 interface Draft {
   modelUri: vscode.Uri;
@@ -37,6 +43,14 @@ interface Draft {
   worker: EngineWorkerService;
   description?: ModelDescription;
   config: Values;
+  /** The features of `config` that the editor selected because of the others. */
+  automatic: Set<string>;
+  /** What the decisions imply. */
+  implied?: Propagation;
+  /** The last feature that the user decided about. */
+  latest?: string;
+  /** The text that the editor wrote in the document. */
+  written?: string;
   /** The name of the model in the file. */
   file: string;
   document?: vscode.TextDocument;
@@ -60,6 +74,8 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
   /** The configurations that are not in a file yet, by model. */
   private readonly unsaved = new Map<string, Values>();
   private updates = 0;
+  /** The changes go one after another: each one needs the answer of the engine. */
+  private changes: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly models: Models,
@@ -73,7 +89,10 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       registerCommand('setFeatureValue', (item: Item) => this.askValue(item)),
       registerCommand('addInstance', (item: Item) => this.add(item)),
       registerCommand('removeInstance', (item: Item) => this.remove(item)),
-      registerCommand('clearConfiguration', () => this.apply({})),
+      registerCommand('clearConfiguration', () => this.change(() => ({}))),
+      registerCommand('fixConfiguration', () => this.complete(true)),
+      registerCommand('completeConfiguration', () => this.complete(false)),
+      registerCommand('explainFeature', (item: Item) => this.explain(item)),
       registerCommand('newConfiguration', (item?: { project?: { model: vscode.Uri } }) => this.create(item?.project?.model)),
       registerCommand('editConfiguration', (uri?: vscode.Uri | { uri: vscode.Uri }) => this.edit(uri)),
       registerCommand('saveConfiguration', () => this.save()),
@@ -108,7 +127,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     if (this.draft?.modelUri.toString() === model.uri.toString()) return;
     this.draft = {
       modelUri: model.uri, modelText: model.store.getText(), worker: model.worker,
-      config: this.unsaved.get(model.uri.toString()) ?? {}, file: path.posix.basename(model.uri.path),
+      config: this.unsaved.get(model.uri.toString()) ?? {}, automatic: new Set(), file: path.posix.basename(model.uri.path),
     };
     void this.reload(model);
   }
@@ -135,7 +154,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     if (this.draft?.document === document) return;
     const modelUri = await this.modelOf(document.uri);
     if (!modelUri) return;
-    const draft: Draft = { modelUri, modelText: await textOf(modelUri), worker: undefined!, config: {}, file: '', document };
+    const draft: Draft = { modelUri, modelText: await textOf(modelUri), worker: undefined!, config: {}, automatic: new Set(), file: '', document };
     draft.worker = this.models.workerFor(() => draft.modelText);
     this.draft = draft;
     this.readDocument();
@@ -161,7 +180,10 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     const { draft } = this;
     if (!draft?.document) return;
     try {
-      const { config, file } = parseConfiguration(draft.document.getText());
+      const text = draft.document.getText();
+      const { config, file } = parseConfiguration(text);
+      // What someone else wrote is theirs.
+      if (text !== draft.written) draft.automatic = new Set();
       Object.assign(draft, { config, file, problem: undefined });
     } catch (error) {
       draft.problem = (error as Error).message;
@@ -179,31 +201,122 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
 
   // --- Changes ------------------------------------------------------------------------
 
-  private async apply(config: Values): Promise<void> {
-    const draft = this.require();
-    // With the parents and what is mandatory: a template may ask for them.
-    draft.config = isEmpty(config) ? {} : checkConfiguration(draft.description, config).config;
-    if (draft.document) {
+  /** Changes the decisions of the user, and selects what they need. */
+  private change(
+    edit: (decided: Values, description: ModelDescription) => Values | Promise<Values>, latest?: string,
+  ): Promise<void> {
+    const next = this.changes.then(async () => {
+      const draft = this.require();
+      const { description } = draft;
+      const decided = await edit(decisionsIn(draft.config, draft.automatic), description);
+      const complete = (config: Values) => checkConfiguration(description, config).config;
+      let config = decided;
+      if (!isEmpty(decided)) {
+        const implied = await this.propagate(draft, decided);
+        // With the parents and what is mandatory, too: a template may ask for them.
+        config = complete(implied && !implied.scopes.some(({ conflict }) => conflict) ? withForced(description, decided, implied.scopes) : decided);
+      }
+      if (draft !== this.draft) return;
+      Object.assign(draft, { config, latest: latest ?? draft.latest });
+      draft.automatic = automaticIn(decided, config);
+      if (!draft.document) {
+        this.unsaved.set(draft.modelUri.toString(), config);
+        this.update();
+        return;
+      }
       const { document } = draft;
-      const edit = new vscode.WorkspaceEdit();
-      edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), configurationText({ file: draft.file, config: draft.config }));
-      await vscode.workspace.applyEdit(edit); // readDocument follows
-    } else {
-      this.unsaved.set(draft.modelUri.toString(), draft.config);
-      this.update();
-    }
+      const text = configurationText({ file: draft.file, config });
+      if (document.getText().replaceAll('\r\n', '\n') === text) return this.update();
+      draft.written = document.eol === vscode.EndOfLine.CRLF ? text.replaceAll('\n', '\r\n') : text;
+      const change = new vscode.WorkspaceEdit();
+      change.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), text);
+      await vscode.workspace.applyEdit(change); // readDocument follows
+    });
+    this.changes = next.catch(() => {});
+    return next;
+  }
+
+  /** Undefined when the engine cannot say it now. */
+  private async propagate(draft: Draft, decided: Values): Promise<Propagation | undefined> {
+    const answer = reasoningWith(draft.worker).propagate(draft.description!, decided).catch(() => undefined);
+    return Promise.race([answer, new Promise<undefined>((resolve) => setTimeout(resolve, PATIENCE_MS))]);
   }
 
   private async toggle(item: Item): Promise<void> {
     if (item?.kind !== 'feature') return;
-    const { feature } = item;
+    const { feature, path: where } = item;
     if (feature.instances) return this.add(item);
-    const { config, description } = this.require();
-    const value = valuesAt(config, item.path)[feature.name];
-    if (value === false) return this.apply(setValue(description, config, item.path, feature, undefined));
-    if (isSelected(value)) return this.apply(setValue(description, config, item.path, feature, false));
-    if (feature.type !== 'Boolean') return this.askValue(item);
-    return this.apply(setValue(description, config, item.path, feature, true));
+    // The value that there is when the changes before this one end.
+    await this.changes;
+    const { config } = this.require();
+    const value = valuesAt(config, where)[feature.name];
+    if (value === undefined || value === null) {
+      if (feature.type !== 'Boolean') return this.askValue(item);
+      return this.set(item, true);
+    }
+    return this.set(item, value === false ? undefined : false);
+  }
+
+  private set({ feature, path: where }: Item & { kind: 'feature' }, value: Value | undefined): Promise<void> {
+    return this.change((decided, description) => setValue(description, decided, where, feature, value), feature.name);
+  }
+
+  /** Takes away the decisions that are in conflict, and maybe decides about everything else. */
+  private async complete(onlyFix: boolean): Promise<void> {
+    let dropped: string[] = [];
+    let needs: string[] = [];
+    await this.change(async (decided, description) => {
+      const { draft } = this;
+      const answer = await reasoningWith(draft!.worker).complete(description, decided, { latest: draft!.latest, onlyFix });
+      ({ dropped, needs } = answer);
+      return answer.config;
+    });
+    const quoted = (names: string[]) => names.map((name) => `'${name}'`).join(', ');
+    const messages = [
+      dropped.length ? `Without a decision now, because of a conflict: ${quoted(dropped)}.` : '',
+      needs.length ? `Give a value to ${quoted(needs)}.` : '',
+    ].filter(Boolean);
+    if (messages.length) void vscode.window.showInformationMessage(messages.join(' '));
+    else if (onlyFix) void vscode.window.showInformationMessage('The decisions are not in conflict.');
+  }
+
+  // --- Why ----------------------------------------------------------------------------
+
+  /** What the decisions of the user make of a feature: undefined when it is free. */
+  private forced(item: Item & { kind: 'feature' }): boolean | undefined {
+    const { draft } = this;
+    const scope = this.scopeOf(item.path);
+    if (!draft || !scope) return undefined;
+    const { name } = item.feature;
+    const value = valuesAt(draft.config, item.path)[name];
+    if (value !== undefined && value !== null && !isAutomatic(draft.automatic, item.path, name)) return undefined;
+    return scope.selected.includes(name) ? true : scope.deselected.includes(name) ? false : undefined;
+  }
+
+  private scopeOf(where: Path): Scope | undefined {
+    const key = JSON.stringify(where);
+    return this.draft?.implied?.scopes.find((scope) => JSON.stringify(scope.path) === key);
+  }
+
+  private async why(item: Item & { kind: 'feature' }): Promise<string | undefined> {
+    const { draft } = this;
+    const selected = this.forced(item);
+    if (!draft?.description || selected === undefined) return undefined;
+    const decided = decisionsIn(draft.config, draft.automatic);
+    const why = await reasoningWith(draft.worker).explain(draft.description, decided, item.path, item.feature.name, selected);
+    return why ? `'${item.feature.name}' ${selected ? 'has to be selected' : 'cannot be selected'} because of ${whyText(why)}` : undefined;
+  }
+
+  private async explain(item: Item): Promise<void> {
+    if (item?.kind !== 'feature') return;
+    const text = await this.why(item);
+    void vscode.window.showInformationMessage(text ?? `'${item.feature.name}' is free: your decisions allow both options.`);
+  }
+
+  /** The reasons take a moment, so they are only looked for when someone asks. */
+  async resolveTreeItem(result: vscode.TreeItem, item: Item): Promise<vscode.TreeItem> {
+    if (item.kind === 'feature') result.tooltip = (await this.why(item).catch(() => undefined)) ?? item.feature.name;
+    return result;
   }
 
   private async askValue(item: Item): Promise<void> {
@@ -219,19 +332,17 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
         : numberProblem(typed, { kind: feature.type === 'Integer' ? 'integer' : 'number', required: true }),
     });
     if (text === undefined) return;
-    const { config, description } = this.require();
-    await this.apply(setValue(description, config, item.path, feature, feature.type === 'String' ? text : Number(text) as Value));
+    await this.set(item, feature.type === 'String' ? text : Number(text));
   }
 
   private async add(item: Item): Promise<void> {
     if (item?.kind !== 'feature') return;
-    const { config, description } = this.require();
-    await this.apply(addInstance(description, config, item.path, item.feature));
+    await this.change((decided, description) => addInstance(description, decided, item.path, item.feature), item.feature.name);
   }
 
   private async remove(item: Item): Promise<void> {
     if (item?.kind !== 'instance') return;
-    await this.apply(removeInstance(this.require().config, item.path, item.feature, item.index));
+    await this.change((decided) => removeInstance(decided, item.path, item.feature, item.index));
   }
 
   // --- Files --------------------------------------------------------------------------
@@ -319,7 +430,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     await model.requireValid();
     const config = await askQuestions(model.worker);
     if (!config) return;
-    await this.apply(config);
+    await this.change(() => config);
     await vscode.commands.executeCommand('flamapy.configuration.focus');
   }
 
@@ -333,6 +444,11 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       const plain = checkConfiguration(draft.description, draft.config);
       draft.check = { ...plain, state: plain.reasons.length ? 'invalid' : plain.unchecked.length ? 'unchecked' : 'valid' };
       const turn = ++this.updates;
+      void this.propagate(draft, decisionsIn(draft.config, draft.automatic)).then((implied) => {
+        if (turn !== this.updates) return;
+        draft.implied = implied;
+        this.changed.fire();
+      });
       if (draft.check.state === 'unchecked') {
         void check(draft.worker, draft.description, draft.config).then((result) => {
           if (turn !== this.updates) return;
@@ -351,6 +467,11 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       : `${draft.file} (not saved)`;
   }
 
+  private conflicts(): string[] {
+    return this.draft?.implied?.scopes.flatMap(({ conflict, path: where }) =>
+      conflict ? [`${conflictText(conflict)}${where.length ? ` (in ${where.map((key) => typeof key === 'number' ? key + 1 : `'${key}'`).join(' ')})` : ''}`] : []) ?? [];
+  }
+
   getChildren(item?: Item): Item[] {
     const { draft } = this;
     if (!draft) return [];
@@ -362,6 +483,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     if (item.kind === 'status') {
       const { reasons = [], unchecked = [] } = draft.check ?? {};
       return [
+        ...this.conflicts().map((message): Item => ({ kind: 'reason', message })),
         ...reasons.map(({ message }): Item => ({ kind: 'reason', message })),
         ...(reasons.length ? [] : unchecked).map(({ text }): Item => ({ kind: 'reason', message: `Not checked: ${text}` })),
       ];
@@ -388,13 +510,18 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     const { check: checked, config } = this.draft!;
     if (item.kind === 'status') {
       const { state = 'valid', reasons = [] } = checked ?? {};
-      const text = {
+      const conflict = this.conflicts().length > 0;
+      const text = conflict ? 'Your decisions are in conflict' : {
         valid: 'Valid configuration',
         unchecked: 'Valid, but some constraints could not be checked',
         invalid: `Not valid yet: ${reasons.length} reason${reasons.length === 1 ? '' : 's'}`,
       }[state];
       const result = new vscode.TreeItem(text, state === 'valid' ? None : Expanded);
       result.id = `status ${state}`;
+      const left = this.draft!.implied?.left;
+      if (left) result.description = `${left.exact ? '' : 'more than '}${left.number} possible`;
+      if (left) result.tooltip = `Configurations that the model allows with these decisions: ${left.exact ? '' : 'more than '}${left.number}`;
+      result.contextValue = conflict ? 'conflict' : state === 'invalid' ? 'incomplete' : 'complete';
       result.iconPath = {
         valid: icon('pass', 'testing.iconPassed'), unchecked: icon('question', 'list.warningForeground'), invalid: icon('error', 'list.errorForeground'),
       }[state];
@@ -413,7 +540,11 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
       return result;
     }
     const value = valuesAt(config, item.path)[feature.name];
-    const implied = value === undefined && isSelected(valuesAt(checked?.config ?? {}, item.path)[feature.name]);
+    const forced = this.forced(item);
+    const automatic = isSelected(value) && isAutomatic(this.draft!.automatic, item.path, feature.name);
+    const needed = (value === undefined || value === null) && (forced === true || isSelected(valuesAt(checked?.config ?? {}, item.path)[feature.name]));
+    const implied = automatic || needed;
+    const impossible = forced === false;
     const count = Array.isArray(value) ? value.length : 0;
     const hasBelow = feature.instances ? count > 0 : childrenOf(feature).length > 0;
     const result = new vscode.TreeItem(feature.name, !hasBelow ? None : value === false ? Collapsed : Expanded);
@@ -426,15 +557,18 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     const typed = isSelected(value) && value !== true && !Array.isArray(value);
     result.description = typed ? `= ${String(value)}` : facts;
     const wrong = checked?.reasons.find((reason) => reason.feature === feature.name);
-    result.iconPath = wrong && (isSelected(value) || implied) ? icon('error', 'list.errorForeground')
-      : isSelected(value) ? icon('check', 'testing.iconPassed')
-        : implied ? icon('check', 'disabledForeground')
-          : value === false ? icon('close', 'list.errorForeground')
+    const inConflict = this.scopeOf(item.path)?.conflict?.features.includes(feature.name);
+    result.iconPath = inConflict || (wrong && (isSelected(value) || implied)) ? icon('error', 'list.errorForeground')
+      : implied ? icon('check', 'disabledForeground')
+        : isSelected(value) ? icon('check', 'testing.iconPassed')
+          : impossible ? icon('circle-slash', 'disabledForeground') : value === false ? icon('close', 'list.errorForeground')
             : icon('circle-large-outline', 'disabledForeground');
-    const state = isSelected(value) ? 'selected' : implied ? 'needed by the others' : value === false ? 'not selected' : 'not decided';
-    result.tooltip = [`${feature.name}: ${state}`, facts, wrong?.message].filter(Boolean).join('\n');
+    const state = implied ? 'selected because of the others' : isSelected(value) ? 'selected' : impossible ? 'not possible with the others' : value === false ? 'not selected' : 'not decided';
+    // Without one, resolveTreeItem looks for the reasons.
+    if (forced === undefined) result.tooltip = [`${feature.name}: ${state}`, facts, wrong?.message].filter(Boolean).join('\n');
     result.accessibilityInformation = { label: `${feature.name}, ${typed ? String(value) : state}, ${facts}` };
     result.contextValue = feature.instances ? 'repeated' : feature.type === 'Boolean' ? 'boolean' : 'typed';
+    if (forced !== undefined) result.contextValue += ' forced';
     result.command = { command: 'flamapy.toggleFeature', title: 'Change', arguments: [item] };
     return result;
   }

@@ -6,9 +6,13 @@ let productsReady;
 
 async function loadProducts({ folder, wheels }) {
   const { pyodide } = self.flamapy;
-  const source = await fetch(new URL('products.py', folder));
   if (wheels.length > 0) await self.flamapy.installPlugin({ wheelRefs: wheels });
-  await pyodide.runPythonAsync(await source.text());
+  for (const file of ['products.py', 'reasoning.py']) {
+    const source = await fetch(new URL(file, folder));
+    if (file !== 'reasoning.py' || pyodide.runPython('import importlib.util; importlib.util.find_spec("pysat") is not None')) {
+      await pyodide.runPythonAsync(await source.text());
+    }
+  }
 }
 
 handleMessage = async (event) => {
@@ -19,6 +23,7 @@ handleMessage = async (event) => {
     productsReady ??= loadProducts(self.productAssets);
     await productsReady;
     const { pyodide } = self.flamapy;
+    if (!pyodide.globals.get('product_actions').has(action)) throw new Error('This needs the SAT solver. Install it with "Install or Remove Solvers…".');
     pyodide.globals.set('product_request', JSON.stringify(data ?? null));
     const results = await pyodide.runPythonAsync(
       `product_actions[${JSON.stringify(action)}](json.loads(product_request))`,

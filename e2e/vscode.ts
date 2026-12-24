@@ -129,6 +129,9 @@ export async function launch(files: Record<string, string>, trusted = true): Pro
       await expect(vscode.status).toContainText('Valid model', { timeout: 60_000 });
     },
     async onlyView(name) {
+      if (!(await page.locator('.sidebar .pane-header', { hasText: 'Operations' }).isVisible())) {
+        await page.getByRole('tab', { name: 'Flamapy' }).first().click();
+      }
       const headers = page.locator('.sidebar .pane-header');
       for (const header of await headers.all()) {
         const isIt = (await header.getAttribute('aria-label'))?.startsWith(name);

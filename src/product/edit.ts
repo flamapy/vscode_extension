@@ -85,3 +85,39 @@ export function lineOf(text: string, feature: string | undefined): number {
   return Math.max(0, lines.findIndex((line) => line.includes(key ?? '"config"')));
 }
 
+/** The decisions with the features that they force. Not those that need a value or instances. */
+export function withForced({ root }: ModelDescription, config: Values, scopes: Array<{ path: Path; selected: string[] }>): Values {
+  const plain = new Set([...featuresOf(root)].filter((feature) => feature.type === 'Boolean' && !feature.instances).map(({ name }) => name));
+  return scopes.reduce((all, { path, selected }) => edit(all, path, (values) => {
+    for (const name of selected) if (plain.has(name)) values[name] = true;
+  }), config);
+}
+
+// What the editor selects for the user has to go away with the decision that needed it, so the
+// editor remembers which features those are.
+
+const keyOf = (path: Path, name: string) => JSON.stringify([...path, name]);
+
+/** The features of a configuration that are not in the decisions of the user. */
+export function automaticIn(decided: Values, all: Values, path: Path = []): Set<string> {
+  const keys = new Set<string>();
+  for (const [name, value] of Object.entries(all)) {
+    const own = decided[name];
+    if (own === undefined) keys.add(keyOf(path, name));
+    else if (Array.isArray(own) && Array.isArray(value)) {
+      own.forEach((instance, i) => automaticIn(instance, value[i] ?? {}, [...path, name, i]).forEach((key) => keys.add(key)));
+    }
+  }
+  return keys;
+}
+
+export function isAutomatic(keys: ReadonlySet<string>, path: Path, name: string): boolean {
+  return keys.has(keyOf(path, name));
+}
+
+/** Only the decisions of the user. */
+export function decisionsIn(all: Values, keys: ReadonlySet<string>, path: Path = []): Values {
+  return Object.fromEntries(Object.entries(all).filter(([name]) => !keys.has(keyOf(path, name))).map(([name, value]) => [
+    name, Array.isArray(value) ? value.map((instance, i) => decisionsIn(instance, keys, [...path, name, i])) : value,
+  ]));
+}

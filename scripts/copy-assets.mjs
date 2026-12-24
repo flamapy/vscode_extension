@@ -30,7 +30,7 @@ for (const wheel of new Set(wheels)) {
     cpSync(`${ide}public/flamapy/${wheel}`, `${engine}wheels/${wheel}`);
   }
 }
-for (const file of ["products.js", "products.py"]) cpSync(`${root}src/engine/${file}`, engine + file);
+for (const file of ["products.js", "products.py", "reasoning.py"]) cpSync(`${root}src/engine/${file}`, engine + file);
 cpSync(`${root}wheels`, `${engine}products`, { recursive: true });
 cpSync(`${root}examples`, `${root}dist/examples`, { recursive: true });
 cpSync(`${ide}public/assets/models`, `${root}dist/models`, { recursive: true });
