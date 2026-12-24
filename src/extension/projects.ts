@@ -5,6 +5,9 @@ import type { EngineWorkerService } from '../../flamapy-ide/packages/plugin-flam
 import { checkConfiguration, type Check } from '../product/check';
 import { lineOf } from '../product/edit';
 import { featuresOf, parseConfiguration, type ModelDescription, type Values } from '../product/model';
+import { reasoningWith } from '../product/reasoning';
+import { usageOf } from '../product/usage';
+import { uvlNames } from '../product/uvlNames';
 import type { Models } from './models';
 
 // A product line is a folder with a model (.uvl) next to the folders `configs` and `templates`,
@@ -12,6 +15,9 @@ import type { Models } from './models';
 
 export const CONFIGURATION = '.uvl.json';
 export const TEMPLATE = /\.(jinja2?|j2)$/i;
+/** Codes of the problems about the features that the configurations use. */
+export const NEVER_USED = 'never-used';
+export const ALWAYS_USED = 'always-used';
 const REFRESH_AFTER_MS = 400;
 const LEFT_OUT = '**/{node_modules,products,.git}/**';
 
@@ -56,6 +62,8 @@ export interface Project {
   /** The files that are copied as they are. */
   copies: string[];
   trace?: Trace;
+  /** The features that could be in a configuration and are in none, and those that are in all and could not be. */
+  usage?: { never: string[]; always: string[] };
 }
 
 /** The text of a file, with the changes that are not saved yet. */
@@ -102,6 +110,8 @@ export class Projects implements vscode.Disposable {
   private refreshing: Promise<void> | undefined;
   private again = false;
   all: Project[] = [];
+  /** The last answers about the use of the features, by folder. */
+  private readonly usages = new Map<string, { key: string; usage: Project['usage'] }>();
 
   constructor(private readonly models: Models) {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*');
@@ -210,6 +220,7 @@ export class Projects implements vscode.Disposable {
         configuration.problem = (error as Error).message;
       }
     }
+    project.usage = await this.usage(project, project.description, worker).catch(() => undefined);
     try {
       project.trace = (await worker.call('products.trace', {
         features: [...featuresOf(project.description.root)].map(({ name }) => name),
@@ -222,20 +233,46 @@ export class Projects implements vscode.Disposable {
     return project;
   }
 
+  private async usage({ folder, configurations }: Project, description: ModelDescription, worker: EngineWorkerService): Promise<Project['usage']> {
+    const configs = configurations.flatMap(({ check: result }) => (result && result.state !== 'invalid' ? [result.config] : []));
+    if (configs.length === 0) return undefined;
+    const key = JSON.stringify([description, configs]);
+    const known = this.usages.get(folder.toString());
+    if (known?.key === key) return known.usage;
+    const reasoning = reasoningWith(worker);
+    const { scopes } = await reasoning.propagate(description, {});
+    const { never, always } = usageOf(description, configs, new Set(scopes[0]!.selected));
+    // The dead features are a problem of the model, not of the configurations.
+    const { impossible } = never.length ? await reasoning.cover(description, never, 100) : { impossible: [] as string[] };
+    const usage = { never: never.filter((name) => !impossible.includes(name)), always };
+    this.usages.set(folder.toString(), { key, usage });
+    return usage;
+  }
+
   private showProblems(): void {
     this.problems.clear();
     const found = new Map<string, vscode.Diagnostic[]>();
-    const add = (uri: vscode.Uri, text: string, line: number, word: string | undefined, message: string, severity: vscode.DiagnosticSeverity) => {
+    const add = (uri: vscode.Uri, text: string, line: number, word: string | undefined, message: string, severity: vscode.DiagnosticSeverity, code?: string) => {
       const content = text.split('\n')[line] ?? '';
       const at = word ? wordIn(content, word) : -1;
       const start = at < 0 ? content.length - content.trimStart().length : at;
       const diagnostic = new vscode.Diagnostic(
         new vscode.Range(line, start, line, at < 0 ? content.trimEnd().length : at + word!.length), message, severity);
       diagnostic.source = 'flamapy';
+      diagnostic.code = code;
       found.set(uri.toString(), [...(found.get(uri.toString()) ?? []), diagnostic]);
     };
     const { Error: ERROR, Warning: WARNING, Information: INFO } = vscode.DiagnosticSeverity;
-    for (const { folder, configurations, templates, trace, mapping = '' } of this.all) {
+    for (const { folder, configurations, templates, trace, mapping = '', model, modelText, usage } of this.all) {
+      const root = uvlNames(modelText).uses[0];
+      const about = (names: string[], message: string, code: string) => {
+        if (names.length === 0 || !root) return;
+        const line = modelText.slice(0, root.start).split('\n').length - 1;
+        const shown = names.slice(0, 10).map((name) => `'${name}'`).join(', ') + (names.length > 10 ? ` and ${names.length - 10} more` : '');
+        add(model, modelText, line, modelText.slice(root.start, root.end), `${message}: ${shown}`, INFO, code);
+      };
+      about(usage?.never ?? [], 'No configuration has these features', NEVER_USED);
+      about(usage?.always ?? [], 'Every configuration has these features, which are optional', ALWAYS_USED);
       for (const { uri, text, check: result, problem } of configurations) {
         if (problem) add(uri, text, 0, undefined, problem, ERROR);
         for (const { message, feature } of result?.reasons ?? []) add(uri, text, lineOf(text, feature), feature, message, ERROR);

@@ -49,7 +49,7 @@ export function reasoningWith({ call }: { call: Call }) {
     explain: (model: ModelDescription, config: Values, path: Path, feature: string, selected: boolean) =>
       ask<Why | null>('explain', { model, config, path, feature, selected }),
     /** A whole configuration, or only without the decisions in conflict. */
-    complete: (model: ModelDescription, config: Values, options: { latest?: string; onlyFix?: boolean } = {}) =>
+    complete: (model: ModelDescription, config: Values, options: { latest?: string; onlyFix?: boolean; defaults?: boolean } = {}) =>
       ask<Completed>('complete', { model, config, ...options }),
     cover: (model: ModelDescription, features: string[], most: number) =>
       ask<{ configs: Values[]; impossible: string[] }>('cover', { model, features, most }),

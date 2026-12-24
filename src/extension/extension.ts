@@ -1,11 +1,15 @@
 import path from 'node:path';
 import * as vscode from 'vscode';
 
+import { registerBulkCommands } from './bulk';
 import { Charts } from './charts';
+import { registerCompareCommand } from './compare';
 import { ConfigurationEditor } from './configurationEditor';
+import { ConfigurationMap } from './configurationMap';
 import { Defects } from './defects';
 import { createEngine } from './engine';
 import { registerFileCommands } from './files';
+import { registerGuideCommand } from './guide';
 import { registerLanguage } from './language';
 import { Metrics } from './metrics';
 import { Models } from './models';
@@ -27,10 +31,15 @@ export function activate(context: vscode.ExtensionContext): void {
   const charts = new Charts(context.extensionUri, engine, models, results, settings);
   const operations = new Operations(engine, models, results, settings);
   const projects = new Projects(models);
+  const productLine = new ProductLine(context.extensionUri, models, projects);
+  const pickProject = (item?: unknown) => productLine.pickProject(item as Parameters<ProductLine['pickProject']>[0]);
   context.subscriptions.push(
     projects,
     new ConfigurationEditor(models, projects, results),
-    new ProductLine(context.extensionUri, models, projects),
+    productLine,
+    registerBulkCommands(models, projects, pickProject),
+    new ConfigurationMap(projects, pickProject),
+    registerCompareCommand(models, results),
     engine, models, results, charts, operations,
     new Metrics(models),
     new Defects(models),
@@ -39,6 +48,7 @@ export function activate(context: vscode.ExtensionContext): void {
     registerFileCommands(context.extensionUri, engine, models),
     registerSolverCommand(engine),
     registerLanguage(models),
+    registerGuideCommand(context.extensionUri),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration('flamapy')) return;
       for (const { analysis } of models.all()) {

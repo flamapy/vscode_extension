@@ -156,7 +156,7 @@ export class ProductLine implements vscode.TreeDataProvider<Item>, vscode.TextDo
 
   // --- Products -----------------------------------------------------------------------
 
-  private async pickProject(item?: Item): Promise<Project | undefined> {
+  async pickProject(item?: Item): Promise<Project | undefined> {
     await this.projects.refresh(); // what was written just now, too
     const { all } = this.projects;
     if (item && 'project' in item) return all.find(({ folder }) => folder.toString() === item.project.folder.toString());

@@ -332,7 +332,7 @@ def explain(request):
     }
 
 
-def _complete(model, feature, values, dropped, needs, path=(), latest=None, only_fix=False):
+def _complete(model, feature, values, dropped, needs, path=(), latest=None, only_fix=False, defaults=False):
     """The values, without the decisions that are in conflict with the others, and with the
     fewest features that make them a whole configuration."""
     scope = model.scope(feature)
@@ -386,24 +386,27 @@ def _complete(model, feature, values, dropped, needs, path=(), latest=None, only
             low, high = repeated['instances']
             listed += [{} for _ in range(max(low, 1) - len(listed))]
             result[name] = [
-                _complete(model, repeated, instance, dropped, needs, (*path, name, index))
+                _complete(model, repeated, instance, dropped, needs, (*path, name, index), defaults=defaults)
                 for index, instance in enumerate(listed if high is None else listed[:high])
             ]
         elif scope.features[name]['type'] == 'Boolean' or name == feature['name']:
-            if result.get(name) in (None, False):
+            if result.get(name) is None or result[name] is False:
                 result[name] = True
-        elif result.get(name) in (None, False, True) and result.get(name) != 0:
+        elif result.get(name) is None or isinstance(result[name], bool):
             result.pop(name, None)
             needs.append(name)
+            if defaults:
+                result[name] = '' if scope.features[name]['type'] == 'String' else 0
     return result
 
 
 def complete(request):
     """A configuration that the model allows and is as near as possible to this one. With
-    `onlyFix`, only without the decisions that are in conflict."""
+    `onlyFix`, only without the decisions that are in conflict. With `defaults`, the numbers and
+    texts that are needed are 0 and empty."""
     dropped, needs = [], []
     config = _complete(_model(request['model']), request['model']['root'], request['config'], dropped, needs,
-                       latest=request.get('latest'), only_fix=request.get('onlyFix', False))
+                       latest=request.get('latest'), only_fix=request.get('onlyFix', False), defaults=request.get('defaults', False))
     return {'config': config, 'dropped': dropped, 'needs': needs}
 
 
@@ -448,7 +451,7 @@ def cover(request):
             impossible = remaining
             break
         remaining = [name for name in remaining if name not in covered]
-        configs.append(_complete(model, model.root, config, [], []))
+        configs.append(_complete(model, model.root, config, [], [], defaults=True))
     return {'configs': configs, 'impossible': impossible}
 
 

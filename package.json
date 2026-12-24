@@ -392,6 +392,33 @@
         "title": "Why?",
         "category": "Flamapy",
         "icon": "$(question)"
+      },
+      {
+        "command": "flamapy.createConfigurations",
+        "title": "Create Many Configurations…",
+        "category": "Flamapy",
+        "icon": "$(beaker)",
+        "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.showConfigurationMap",
+        "title": "Show the Table of Configurations",
+        "category": "Flamapy",
+        "icon": "$(table)",
+        "enablement": "flamapy.hasProductLine"
+      },
+      {
+        "command": "flamapy.compareModels",
+        "title": "Compare the Model with an Older Version…",
+        "category": "Flamapy",
+        "icon": "$(git-compare)",
+        "enablement": "flamapy.hasModel"
+      },
+      {
+        "command": "flamapy.openGuide",
+        "title": "Open the Guide",
+        "category": "Flamapy",
+        "icon": "$(book)"
       }
     ],
     "menus": {
@@ -504,6 +531,16 @@
           "command": "flamapy.completeConfiguration",
           "when": "view == flamapy.configuration",
           "group": "1@4"
+        },
+        {
+          "command": "flamapy.compareModels",
+          "when": "view == flamapy.operations",
+          "group": "1@3"
+        },
+        {
+          "command": "flamapy.openGuide",
+          "when": "view == flamapy.operations",
+          "group": "3@1"
         }
       ],
       "view/item/context": [
@@ -556,6 +593,16 @@
           "command": "flamapy.explainFeature",
           "when": "view == flamapy.configuration && viewItem =~ /forced$/",
           "group": "inline@9"
+        },
+        {
+          "command": "flamapy.createConfigurations",
+          "when": "view == flamapy.productLine && viewItem == configurations",
+          "group": "inline@2"
+        },
+        {
+          "command": "flamapy.showConfigurationMap",
+          "when": "view == flamapy.productLine && viewItem == configurations",
+          "group": "inline@3"
         }
       ],
       "commandPalette": [

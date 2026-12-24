@@ -192,6 +192,13 @@ describe('features with several instances', () => {
     expect(checkConfiguration(model, whole).reasons).toEqual([]);
   });
 
+  it('keeps the values, and gives one when it is asked to', async () => {
+    const model = await describeModel('features\n    A\n        mandatory\n            Integer N\n            Integer M\n            String S\n');
+    const config = { N: 1, M: 0 };
+    expect(await call('complete', { model, config })).toEqual({ config: { A: true, N: 1, M: 0 }, dropped: [], needs: ['S'] });
+    expect((await call('complete', { model, config: { N: false }, defaults: true })).config).toEqual({ A: true, N: 0, M: 0, S: '' });
+  });
+
   it('finds the defects inside them, and covers their features', async () => {
     const model = await describeModel(SHOP);
     expect((await call('defects', { model })).defects).toMatchObject([{ kind: 'dead', feature: 'Never' }]);
