@@ -32,7 +32,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const engine = createEngine(path.join(context.extensionPath, 'dist'), settings);
   const models = new Models(engine, settings);
   const results = new Results();
-  const charts = new Charts(context.extensionUri, engine, models, results, settings);
+  const charts = new Charts(context.extensionUri, engine, models, results, settings, context.globalState);
   const operations = new Operations(engine, models, results, settings);
   const reasoner = new Reasoner(path.join(context.extensionPath, 'dist'));
   // The defects and the use of the features may take seconds: the editor does not wait for them.

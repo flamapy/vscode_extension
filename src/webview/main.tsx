@@ -42,7 +42,12 @@ function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
   const { kind, data } = message;
   switch (kind) {
     case 'graph': {
-      const { tree, constraints, model } = data as { tree: unknown; constraints: string[]; model: string };
+      const { tree, constraints, model, options } = data as { tree: unknown; constraints: string[]; model: string; options?: unknown };
+      // The graph reads its options once, when it opens.
+      const settings = {
+        get: (_key: string, byDefault: unknown) => options ?? byDefault,
+        set: (_key: string, value: unknown) => vscode.postMessage({ type: 'options', options: value }),
+      };
       return (
         <div
           className="graph h-screen overflow-hidden"
@@ -56,7 +61,7 @@ function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
             currentTarget.dataset.vscodeContext = JSON.stringify({ flamapyFeature: Boolean(feature), feature, model, preventDefaultContextMenuItems: true });
           }}
         >
-          <FeatureModelVisualization treeData={tree} constraints={constraints} saveFile={saveFile} />
+          <FeatureModelVisualization treeData={tree} constraints={constraints} saveFile={saveFile} settings={settings} />
         </div>
       );
     }

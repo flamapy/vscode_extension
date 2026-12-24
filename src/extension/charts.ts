@@ -21,6 +21,9 @@ export const CHARTS: Array<{ kind: ChartKind; command: string; label: string; ic
   { kind: 'paretoFront', command: 'optimizeAttributes', label: 'Attribute optimization', icon: 'graph-scatter', solvers: ['z3', 'sat'] },
 ];
 
+/** What the graph shows, as the user chose it: for all the models. */
+const GRAPH_OPTIONS = 'graph.options';
+
 interface Panel {
   webview: vscode.WebviewPanel;
   last: ToChart;
@@ -37,6 +40,7 @@ export class Charts implements vscode.Disposable {
     private readonly models: Models,
     private readonly results: Results,
     private readonly settings: EngineSettings,
+    private readonly memory: vscode.Memento,
   ) {
     for (const { kind, command, label } of CHARTS) {
       this.subscriptions.push(registerCommand(command, () => this.open(kind, label)));
@@ -77,7 +81,12 @@ export class Charts implements vscode.Disposable {
   private async data(kind: ChartKind, model: Model, argument?: unknown): Promise<unknown> {
     switch (kind) {
       case 'graph':
-        return { model: model.uri.toString(), tree: await model.analysis.getFeatureTree(), constraints: constraintsFrom(model.store.getText()) };
+        return {
+          model: model.uri.toString(),
+          tree: await model.analysis.getFeatureTree(),
+          constraints: constraintsFrom(model.store.getText()),
+          options: this.memory.get(GRAPH_OPTIONS),
+        };
       case 'distribution':
         return model.worker.call('getConfigurationDistribution');
       case 'probabilities':
@@ -142,6 +151,7 @@ export class Charts implements vscode.Disposable {
     webview.webview.onDidReceiveMessage(async (message: FromChart) => {
       if (message.type === 'ready') void webview.webview.postMessage(panel.last);
       else if (message.type === 'open') await openFeature(model.uri, message.feature);
+      else if (message.type === 'options') await this.memory.update(GRAPH_OPTIONS, message.options);
       else await saveAs(model, message.name, message.data);
     });
     webview.webview.html = chartHtml(webview.webview, root);

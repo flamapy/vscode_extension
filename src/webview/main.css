@@ -13,10 +13,13 @@ body {
   color: var(--vscode-foreground);
   font-family: var(--vscode-font-family);
 }
-/* The links between features are black in the IDE, which has a light graph. */
+/* The links between features are black: the graph is light, also in the dark themes. */
 .graph {
   background: #fff;
   color: #111418;
+}
+.dark .graph {
+  background: #e5e7eb; /* that of the graph itself */
 }
 
 /* The name of a feature goes to its text. */

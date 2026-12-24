@@ -10,4 +10,6 @@ export type FromChart =
   | { type: 'ready' }
   /** The name of a feature was clicked in the graph. */
   | { type: 'open'; feature: string }
+  /** The user chose what the graph shows. */
+  | { type: 'options'; options: unknown }
   | { type: 'save'; name: string; data: Uint8Array };

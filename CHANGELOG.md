@@ -16,6 +16,7 @@
 - Models that import others: analysis, products, go to definition and renaming across the files.
 - Outline, information about each feature under the mouse, and fixes for false optional features and for names with a mistake.
 - From the graph: go to a feature, add one below it and rename it.
+- In the graph: attributes, types, direction and open levels to choose.
 - A guide, which also opens inside VS Code.
 - Problems of the model while you type, completion and syntax colours for UVL.
 - The graph, the charts, the feature flow map, the optimization of attributes and the metrics of the flamapy IDE.

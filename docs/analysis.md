@@ -26,6 +26,8 @@ Each one opens in a tab next to the model.
 | **Show the Feature Flow Map** | How the products split among the features | BDD |
 | **Optimize Attributes…** | The best products for the attributes that you choose, such as the lowest price | Z3 or SAT |
 
+**Display options**, in the graph, chooses what it shows: the attributes and their values, the types of the features, the direction (from top to bottom, or from left to right) and how many levels are open. A closed box says how many features it hides, such as `+3`. The options are remembered for all the models.
+
 ## Metrics
 
 **Model Information** has the metrics of the model, such as the depth of the tree. They are calculated when you ask: **Compute the Model Metrics**.

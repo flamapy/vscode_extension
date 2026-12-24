@@ -149,6 +149,32 @@ test('shows and saves the graph and the charts, and exports the model', async ({
   await expect(vscode.chart.locator('canvas')).toBeVisible();
 });
 
+test('the graph shows what the user chooses, and remembers it', async ({ vscode }) => {
+  const { chart } = vscode;
+  const graph = chart.locator('svg.rd3t-svg');
+  await vscode.openValid('prices.uvl');
+  await vscode.command('Show the Feature Model Graph');
+  await expect(graph).toContainText('Shop');
+  await expect(graph).not.toContainText('Price');
+  await chart.getByRole('button', { name: 'Display options' }).click();
+  await chart.getByLabel('Attributes').check();
+  await expect(graph).toContainText('Price = 5');
+  await chart.getByLabel('Weight').uncheck();
+  await chart.getByLabel('Direction').selectOption('Left to right');
+  await expect(graph).not.toContainText('Weight');
+  if (process.env.SCREENSHOTS) await vscode.page.screenshot({ path: 'test-results/graph.png' });
+  // The names are still links to the text.
+  await graph.getByText('B', { exact: true }).click();
+  await expect(vscode.page.locator('#status\\.editor\\.selection, .statusbar-item', { hasText: /Ln 5/ }).first()).toBeVisible();
+
+  await vscode.page.locator('.tab', { hasText: 'Feature model graph' }).click();
+  await vscode.page.keyboard.press(`${MOD}+W`);
+  await expect(vscode.page.locator('.tab', { hasText: 'Feature model graph' })).toHaveCount(0);
+  await vscode.command('Show the Feature Model Graph');
+  await expect(graph).toContainText('Price = 5');
+  await expect(graph).not.toContainText('Weight');
+});
+
 test('optimizes attributes and shows their flow', async ({ vscode }) => {
   await vscode.openValid('prices.uvl');
   await vscode.command('Optimize Attributes');
