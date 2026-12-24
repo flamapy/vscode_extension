@@ -9,6 +9,10 @@
 - The graph marks the features that an operation finds.
 - A message when flamapy cannot start, with the reason and a button to start it again.
 
+### Fixed
+
+- In the configuration editor, a click right after another could take the value from before the first one.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

@@ -255,15 +255,16 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
     if (item?.kind !== 'feature') return;
     const { feature, path: where } = item;
     if (feature.instances) return this.add(item);
-    // The value that there is when the changes before this one end.
-    await this.changes;
-    const { config } = this.require();
-    const value = valuesAt(config, where)[feature.name];
-    if (value === undefined || value === null) {
-      if (feature.type !== 'Boolean') return this.askValue(item);
-      return this.set(item, true);
+    const now = () => valuesAt(this.require().config, where)[feature.name] ?? undefined;
+    if (feature.type !== 'Boolean') {
+      await this.changes;
+      if (now() === undefined) return this.askValue(item);
     }
-    return this.set(item, value === false ? undefined : false);
+    // The value that there is when the changes before this one end, also those of other clicks.
+    return this.change((decided, description) => {
+      const value = now();
+      return setValue(description, decided, where, feature, value === undefined ? true : value === false ? undefined : false);
+    }, feature.name);
   }
 
   private set({ feature, path: where }: Item & { kind: 'feature' }, value: Value | undefined): Promise<void> {
