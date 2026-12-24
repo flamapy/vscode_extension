@@ -7,5 +7,5 @@
 !syntaxes/**
 !files/logo_sqr.svg
 !files/main_logo.png
-!docs/*.png
+!docs/**
 !dist/**

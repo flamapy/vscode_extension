@@ -63,3 +63,8 @@ test.describe('names', () => {
     await expect(vscode.status).toContainText('Ln 5');
   });
 });
+
+test('opens the guide', async ({ vscode }) => {
+  await vscode.command('Open the Guide');
+  await expect(vscode.chart.locator('body')).toContainText('One page for each part of the extension', { timeout: 20_000 });
+});

@@ -4,13 +4,17 @@ Feature models in [UVL](https://universal-variability-language.github.io), from 
 
 Everything runs on your computer, inside VS Code. There is nothing else to install, no server and no telemetry. Your models only leave the computer when you ask for it (a link, UVLHub or a REST server of flamapy).
 
+**[Read the guide](docs/README.md)**: one page for each part of the extension. **Flamapy: Open the Guide** opens it inside VS Code.
+
 ![Analysis of a feature model](docs/analysis.png)
 
 ## Models
 
 Open a `.uvl` file, or run **Flamapy: New Model from a Sample…**
 
-- **Problems**: syntax errors, duplicated features and the rest of what flamapy checks, while you type.
+- **Problems**: syntax errors, duplicated features and the rest of what flamapy checks, while you type. Also dead features, optional features that are not really optional, and redundant constraints, with the reason.
+- **Names**: go to the definition of a feature, find its references, and rename it in the model, the configurations, the mapping and the templates at once.
+- **Versions**: compare a model with the last commit, and see whether the change adds or removes products.
 - **Operations**: those of every installed solver, in the Flamapy view of the activity bar. The solver is chosen by flamapy (*Auto*) or by you: SAT, BDD and Z3 come installed, and SDD, #SAT and others can be added with **Install or Remove Solvers…**. A notification lets you stop a long operation.
 - **Graph and charts**: the feature model graph, the configuration distribution, the inclusion probabilities, the feature flow map, and the optimization of attributes.
 - **Model information**: the metrics of the model, one by one.
@@ -18,7 +22,7 @@ Open a `.uvl` file, or run **Flamapy: New Model from a Sample…**
 
 ## Configurations
 
-The **Configuration** view shows the features of the model. Click one to select it, again to deselect it, and again to leave it undecided. The view says at each moment whether the model allows the configuration, and why not. It also supports numbers and texts, and features with several instances (`cardinality [1..*]`). **Configure Step by Step…** asks one group at a time.
+The **Configuration** view shows the features of the model. Click one to select it, again to deselect it, and again to leave it undecided. What your decisions imply is selected or ruled out for you, and **Why?** tells you the reason. The view says at each moment whether the model allows the configuration, why not, and how many are left. It can also fix the conflicts, and complete the rest. It also supports numbers and texts, and features with several instances (`cardinality [1..*]`). **Configure Step by Step…** asks one group at a time.
 
 Configurations are saved as `.uvl.json`, the format of UVLS and UVengine. If you edit the file by hand, the view follows.
 
@@ -39,6 +43,7 @@ Configurations are saved as `.uvl.json`, the format of UVLS and UVengine. If you
 - **Preview a Product…** compares a file with the one that there is, and writes nothing.
 - **Generate a Product…** and **Generate All the Products** only take configurations that the model allows. They write only in `products`, and ask before they replace a file that you changed or that they did not generate. The file `products/.flamapy-products.json` remembers which ones they did.
 - Templates that others include, whose name starts with `_`, or that are in a folder called `subtemplates`, `partials` or `includes`, are parts of others and make no file.
+- **Create Many Configurations…** makes those that cover every feature, every pair or every three, or a random sample. **Show the Table of Configurations** compares them, and the features that none has are shown as problems.
 - **Features in the templates** lists where each feature is used. The names in a template that are not in the model are shown as problems.
 
 Templates can run code, so products are only generated in [workspaces that you trust](https://code.visualstudio.com/docs/editor/workspace-trust).
@@ -50,6 +55,7 @@ Templates can run code, so products are only generated in [workspaces that you t
 
 ## Settings
 
+- `flamapy.modelDefects`: whether to show the defects of the models as problems.
 - `flamapy.computeBackend`: `local` (the default), or `remote` to run the operations in a flamapy REST server, to which the models are sent.
 - `flamapy.restApiUrl`: the address of that server.
 

@@ -36,3 +36,28 @@ test('product line', async ({ vscode }) => {
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'docs/product-line.png' });
 });
+
+test('configuration', async ({ vscode }) => {
+  const { page } = vscode;
+  await vscode.openValid('phone.uvl');
+  const view = await vscode.onlyView('Configuration');
+  await view.getByRole('treeitem', { name: /^GPS,/ }).click();
+  await expect(view).toContainText('2 possible');
+  await view.getByRole('treeitem', { name: /^HD,/ }).hover();
+  await view.getByRole('treeitem', { name: /^HD,/ }).getByRole('button', { name: 'Why?' }).click();
+  await expect(page.locator('.notification-toast')).toContainText('has to be selected');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'docs/configuration.png' });
+});
+
+test('table', async ({ vscode }) => {
+  const { page } = vscode;
+  await vscode.command('New Product Line from an Example');
+  await vscode.pick('Ice creams');
+  await vscode.answer(vscode.folder);
+  await expect(page.getByRole('tree', { name: 'Product Line' })).toContainText('cone', { timeout: 60_000 });
+  await vscode.command('Show the Table of Configurations');
+  await expect(vscode.chart.locator('table')).toContainText('Popsicle');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'docs/table.png' });
+});
