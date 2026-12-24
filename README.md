@@ -8,15 +8,23 @@ Everything runs on your computer, inside VS Code. There is nothing else to insta
 
 ![Analysis of a feature model](docs/analysis.png)
 
+## Start
+
+1. Install **Flamapy IDE for VS Code** from the Extensions view (its identifier is `diversolab.flamapy`). It needs VS Code 1.90 or later.
+2. Open a `.uvl` file, or run **Flamapy: New Model from a Sample…** from the Command Palette (`F1`). The errors appear while you type.
+3. Click the flamapy icon in the activity bar: it has the operations, the configuration, the product line and the metrics.
+4. To see everything together, run **Flamapy: New Product Line from an Example…** and choose *Ice creams*.
+
 ## Models
 
-Open a `.uvl` file, or run **Flamapy: New Model from a Sample…**
-
-- **Problems**: syntax errors, duplicated features and the rest of what flamapy checks, while you type. Also dead features, optional features that are not really optional, and redundant constraints, with the reason.
+- **Problems**: syntax errors, duplicated features and the rest of what flamapy checks, while you type. Also dead features, optional features that are not really optional, and redundant constraints, with the reason and a fix for some of them. Constraints with numbers and attributes, such as `sum(Price) < 200`, count too.
+- **Writing**: syntax colours, completion, the outline of the model, and what is known about each feature under the mouse.
 - **Names**: go to the definition of a feature, find its references, and rename it in the model, the configurations, the mapping and the templates at once.
+- **Models in several files**: a model can import others. The analysis, the names and the products work across the files.
 - **Versions**: compare a model with the last commit, and see whether the change adds or removes products, and which configurations stop being valid.
 - **Operations**: those of every installed solver, in the Flamapy view of the activity bar. The solver is chosen by flamapy (*Auto*) or by you: SAT, BDD and Z3 come installed, and SDD, #SAT and others can be added with **Install or Remove Solvers…**. A notification lets you stop a long operation.
-- **Graph and charts**: the feature model graph, the configuration distribution, the inclusion probabilities, the feature flow map, and the optimization of attributes.
+- **Graph**: the tree of features, with the attributes, the types, the direction and the levels that you choose. From it you can go to a feature in the text, add one below it, or rename it.
+- **Charts**: the configuration distribution, the inclusion probabilities, the feature flow map, and the optimization of attributes.
 - **Model information**: the metrics of the model, one by one.
 - **Import and export**: AFM, FeatureIDE, Glencoe, JSON, SPLOT and UVL. You can also copy a link that opens the model in [ide.flamapy.org](https://ide.flamapy.org), send it to [UVLHub](https://www.uvlhub.io), and save a standalone web configurator.
 
@@ -24,7 +32,9 @@ Open a `.uvl` file, or run **Flamapy: New Model from a Sample…**
 
 The **Configuration** view shows the features of the model. Click one to select it, again to deselect it, and again to leave it undecided. What your decisions imply is selected or ruled out for you, and **Why?** tells you the reason. The view says at each moment whether the model allows the configuration, why not, and how many are left. It can also fix the conflicts, and complete the rest. It also supports numbers and texts, and features with several instances (`cardinality [1..*]`). **Configure Step by Step…** asks one group at a time.
 
-Configurations are saved as `.uvl.json`, the format of UVLS and UVengine. If you edit the file by hand, the view follows.
+![The configuration editor](docs/configuration.png)
+
+Configurations are saved as `.uvl.json`, the format of UVLS and UVengine. If you edit the file by hand, the view follows. When a change of the model makes some of them not valid, it says which, and **Fix Them** corrects them.
 
 ## Product lines
 
@@ -54,12 +64,19 @@ Templates can run code, so products are only generated in [workspaces that you t
 
 - The solvers of flamapy do not support features with several instances yet. The extension checks those configurations itself. A constraint that it cannot check (one with arithmetic, or that relates different instances) is shown as *not checked*.
 - With the operations in a REST server, models that import others are not supported.
+- The search for defects with numbers stops after three seconds, so in very large models it may not find all of them.
+
+### Together with UVLS
+
+The [language server of UVL](https://github.com/Universal-Variability-Language/uvl-lsp) can be installed too. Some problems and suggestions then appear twice.
 
 ## Settings
 
 - `flamapy.modelDefects`: whether to show the defects of the models as problems.
 - `flamapy.computeBackend`: `local` (the default), or `remote` to run the operations in a flamapy REST server, to which the models are sent.
 - `flamapy.restApiUrl`: the address of that server.
+- `flamapy.generateOnSave`: whether to generate the products again when you save.
+- `flamapy.testCommand`, `flamapy.testTimeout` and `flamapy.testJobs`: the command that tests each product, how long it may take, and how many run at the same time.
 
 ## Development
 
@@ -74,7 +91,7 @@ npm run test:e2e    # in the VS Code of this computer (VSCODE_PATH), with a prof
 npm run package     # flamapy-<version>.vsix
 ```
 
-To release a version: set it in `package.json`, and its date in `CHANGELOG.md`. Then publish a release in GitHub whose tag is that version, such as `v1.0.0`. The workflow *Publish VS Code Extension* tests the package on Linux, Windows and macOS, and publishes that same file in the Marketplace. Run by hand, it only checks the access to the Marketplace and the tests. That access is a *Trusted Publishing* policy of the publisher for `publish.yml`, without any token.
+To release a version: set it in `package.json`, and its date in `CHANGELOG.md`. Merge `develop` into `main`. Then publish a release in GitHub from `main` whose tag is that version, such as `v1.0.0`. The workflow *Publish VS Code Extension* tests the package on Linux, Windows and macOS, and publishes that same file in the Marketplace. Run by hand, it only checks the access to the Marketplace and the tests. That access is a *Trusted Publishing* policy of the publisher for `publish.yml`, without any token.
 
 The engine (flamapy in [Pyodide](https://pyodide.org)), the charts and the graph are those of [flamapy-ide](https://github.com/flamapy/flamapy-ide), a submodule. `src/engine` runs it in a thread of Node, `src/product` has the configurations and the products, and `src/extension` is the part of VS Code.
 
