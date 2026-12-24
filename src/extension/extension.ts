@@ -49,6 +49,7 @@ export function activate(context: vscode.ExtensionContext): void {
     new ConfigurationMap(projects, pickProject),
     registerCompareCommand(models, results, reasoner, projects),
     engine, reasoner, background, models, results, charts, operations,
+    operations.onDidRun(({ model, run }) => charts.showRun(model, run)),
     new Metrics(models),
     new Defects(models, background),
     registerNavigation(projects, models),

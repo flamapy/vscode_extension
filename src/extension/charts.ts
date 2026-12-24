@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { OperationRun } from '@flamapy/ide-plugin-api';
 import * as vscode from 'vscode';
 
 import { registerCommand } from './commands';
@@ -32,6 +33,8 @@ interface Panel {
 /** The graph and the charts, each in its tab next to the model. They are those of the IDE. */
 export class Charts implements vscode.Disposable {
   private readonly panels = new Map<string, Panel>();
+  /** By model: the last operation, while the text is the same. */
+  private readonly runs = new Map<string, OperationRun>();
   private readonly subscriptions: vscode.Disposable[] = [];
 
   constructor(
@@ -46,11 +49,23 @@ export class Charts implements vscode.Disposable {
       this.subscriptions.push(registerCommand(command, () => this.open(kind, label)));
     }
     // The graph follows the text while it is valid. The charts may take long: only on demand.
+    this.subscriptions.push(vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+      const model = contentChanges.length > 0 && models.get(document.uri);
+      if (model) this.showRun(model, null);
+    }));
     this.subscriptions.push(models.onDidValidate((model) => {
       if (this.panels.has(this.key('graph', model)) && model.analysis.validation?.valid) {
         void this.data('graph', model).then((data) => this.post('graph', model, { type: 'show', kind: 'graph', data }), () => {});
       }
     }));
+  }
+
+  /** The graph marks the features in the result: also when it opens later. */
+  showRun(model: Model, run: OperationRun | null): void {
+    const uri = model.uri.toString();
+    if (run) this.runs.set(uri, run);
+    else if (!this.runs.delete(uri)) return;
+    void this.panels.get(this.key('graph', model))?.webview.webview.postMessage({ type: 'run', run } satisfies ToChart);
   }
 
   private key(kind: ChartKind, model: Model): string {
@@ -149,7 +164,11 @@ export class Charts implements vscode.Disposable {
     this.panels.set(key, panel);
     webview.onDidDispose(() => this.panels.delete(key));
     webview.webview.onDidReceiveMessage(async (message: FromChart) => {
-      if (message.type === 'ready') void webview.webview.postMessage(panel.last);
+      if (message.type === 'ready') {
+        void webview.webview.postMessage(panel.last);
+        const run = this.runs.get(model.uri.toString());
+        if (run) void webview.webview.postMessage({ type: 'run', run } satisfies ToChart);
+      } else if (message.type === 'clearMarks') this.showRun(model, null);
       else if (message.type === 'open') await openFeature(model.uri, message.feature);
       else if (message.type === 'options') await this.memory.update(GRAPH_OPTIONS, message.options);
       else await saveAs(model, message.name, message.data);

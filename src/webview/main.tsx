@@ -4,9 +4,11 @@ import FeatureModelVisualization from '@flamapy/web-ui/src/FeatureModelVisualiza
 import ParetoFrontChart from '@flamapy/web-ui/src/ParetoFrontChart.jsx';
 import ProductDistributionChart from '@flamapy/web-ui/src/ProductDistributionChart.jsx';
 import ResultProvenance from '@flamapy/web-ui/src/ResultProvenance.jsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import type { OperationRun } from '@flamapy/ide-plugin-api';
+import { marksOf } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/marks';
 import { nameOfNode } from '../product/uvlTree';
 import type { FromChart, ToChart } from '../shared/charts';
 import './main.css';
@@ -61,7 +63,35 @@ function menuOf(tree: TreeNode, feature: string | undefined) {
   return { flamapyPlace: isMandatory ? 'mandatory' : isOptional ? 'optional' : 'group' };
 }
 
-function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
+function namesOf(tree: TreeNode): string[] {
+  return [tree.name, ...(tree.children ?? []).flatMap(namesOf)];
+}
+
+/** The graph, with the features of the last operation marked. */
+function MarkedGraph({ tree, constraints, settings, run }: { tree: TreeNode; constraints: string[]; settings: unknown; run: OperationRun | null }) {
+  const marks = useMemo(() => (run ? marksOf(run, new Set(namesOf(tree))) : null), [run, tree]);
+  const highlights = useMemo(
+    () => new Map((marks ?? []).flatMap(({ color, features }) => features.map((feature) => [feature, color] as const))), [marks]);
+  return (
+    <>
+      <FeatureModelVisualization treeData={tree} constraints={constraints} saveFile={saveFile} settings={settings} highlights={highlights} />
+      {marks && (
+        <div role="status" className="absolute bottom-4 left-4 z-10 rounded-md bg-white px-3 py-2 text-sm text-black shadow">
+          {marks.map(({ text, color, features }) => (
+            <div key={text}>
+              <span className="mr-2 inline-block h-3 w-3 rounded-sm" style={{ background: color }} />
+              {text}: {features.length}
+            </div>
+          ))}
+          {run?.result.provenance?.exact === false && <div>This result is approximate.</div>}
+          <button type="button" className="text-blue-700 hover:underline" onClick={() => vscode.postMessage({ type: 'clearMarks' })}>Clear</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Chart({ message, run }: { message: Extract<ToChart, { type: 'show' }>; run: OperationRun | null }) {
   const { kind, data } = message;
   switch (kind) {
     case 'graph': {
@@ -84,7 +114,7 @@ function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
             currentTarget.dataset.vscodeContext = JSON.stringify({ flamapyFeature: Boolean(feature), ...menuOf(tree, feature), feature, model, preventDefaultContextMenuItems: true });
           }}
         >
-          <FeatureModelVisualization treeData={tree} constraints={constraints} saveFile={saveFile} settings={settings} />
+          <MarkedGraph tree={tree} constraints={constraints} settings={settings} run={run} />
         </div>
       );
     }
@@ -108,15 +138,16 @@ function Chart({ message }: { message: Extract<ToChart, { type: 'show' }> }) {
 }
 
 function App() {
-  const [message, setMessage] = useState<ToChart>({ type: 'message', text: 'Computing…' });
+  const [run, setRun] = useState<OperationRun | null>(null);
+  const [message, setMessage] = useState<Exclude<ToChart, { type: 'run' }>>({ type: 'message', text: 'Computing…' });
   useDarkClass();
   useEffect(() => {
-    const receive = ({ data }: MessageEvent<ToChart>) => setMessage(data);
+    const receive = ({ data }: MessageEvent<ToChart>) => (data.type === 'run' ? setRun(data.run) : setMessage(data));
     window.addEventListener('message', receive);
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', receive);
   }, []);
-  if (message.type === 'show') return <Chart message={message} />;
+  if (message.type === 'show') return <Chart message={message} run={run} />;
   return <p className="p-8 text-center opacity-80">{message.text}</p>;
 }
 

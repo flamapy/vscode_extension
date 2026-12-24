@@ -1,4 +1,4 @@
-import type { InputSpec } from '@flamapy/ide-plugin-api';
+import type { InputSpec, OperationRun } from '@flamapy/ide-plugin-api';
 import {
   analysisOperationsForSolver,
   AUTO_SOLVER,
@@ -29,6 +29,9 @@ class Item extends vscode.TreeItem {
 export class Operations implements vscode.TreeDataProvider<Item>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
+  private readonly ran = new vscode.EventEmitter<{ model: Model; run: OperationRun }>();
+  /** An operation gave a result, and the model has not changed since it started. */
+  readonly onDidRun = this.ran.event;
   private readonly subscriptions: vscode.Disposable[];
 
   constructor(
@@ -39,6 +42,7 @@ export class Operations implements vscode.TreeDataProvider<Item>, vscode.Disposa
   ) {
     this.subscriptions = [
       this.changed,
+      this.ran,
       engine.catalog.onDidChange(() => {
         if (!this.solvers().some(({ value }) => value === settings.solver)) this.useSolver(AUTO_SOLVER);
         this.changed.fire();
@@ -138,10 +142,14 @@ export class Operations implements vscode.TreeDataProvider<Item>, vscode.Disposa
     const args = await askInputs(model, operation.label, operation.inputs ?? []);
     if (!args) return;
     await this.results.show(operation.label, 'Running…');
+    const { version } = model.store;
     try {
       const result = await withStop(operation.label, () => model.worker.stop(), () =>
         model.analysis.runOperation({ ...operation, args: { ...operation.args, ...args } }));
       await this.results.show(operation.label, result);
+      if (model.store.version === version) {
+        this.ran.fire({ model, run: { id: operation.method ?? operation.label, label: operation.label, args: { ...operation.args, ...args }, result } });
+      }
     } catch (error) {
       await this.results.show(operation.label, model.analysis.describeError(error));
     }

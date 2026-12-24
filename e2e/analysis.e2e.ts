@@ -30,6 +30,7 @@ test.use({
     'phone.uvl': PHONE,
     'many.uvl': MANY,
     'prices.uvl': PRICES,
+    'marks.uvl': 'features\n    Shop\n        mandatory\n            Safe\n        optional\n            Ssl\n            Gone\nconstraints\n    Shop => Ssl\n    Safe => !Gone\n',
     'syntax.uvl': 'features\n    A\n        optionall\n            B\n',
     'twice.uvl': 'features\n    A\n        optional\n            Bee\n            Bee\n',
     'phone.afm': '%Relationships\nPhone: Screen [GPS];\nScreen: [1,1]{Basic HD};\n%Constraints\nGPS REQUIRES HD;\n',
@@ -173,6 +174,34 @@ test('the graph shows what the user chooses, and remembers it', async ({ vscode 
   await vscode.command('Show the Feature Model Graph');
   await expect(graph).toContainText('Price = 5');
   await expect(graph).not.toContainText('Weight');
+});
+
+test('the graph marks the features that an operation finds, until the model changes', async ({ vscode }) => {
+  const { chart, page } = vscode;
+  await vscode.openValid('marks.uvl');
+  await run(vscode, 'Dead features');
+  await expect(vscode.results.locator('body')).toContainText('Gone');
+  await vscode.command('Show the Feature Model Graph');
+  const box = (name: string) => chart.locator('g.rd3t-node, g.rd3t-leaf-node').filter({ hasText: new RegExp(`^${name}$`) }).locator('rect').first();
+  await expect(box('Gone')).toHaveAttribute('stroke', '#dc2626');
+  await expect(box('Shop')).toHaveAttribute('stroke', 'blue');
+  await expect(chart.getByRole('status')).toContainText('Dead features: 1');
+  // With the graph open, those of another one.
+  await editor(vscode, 'Shop => Ssl').click();
+  await run(vscode, 'False optional features');
+  await expect(box('Ssl')).toHaveAttribute('stroke', '#d97706');
+  await expect(box('Gone')).toHaveAttribute('stroke', 'blue');
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: 'test-results/marks.png' });
+  await chart.getByRole('button', { name: 'Clear' }).click();
+  await expect(box('Ssl')).toHaveAttribute('stroke', 'blue');
+
+  await editor(vscode, 'Shop => Ssl').click();
+  await run(vscode, 'Core features');
+  await expect(chart.getByRole('status')).toContainText('Core features: 3');
+  await editor(vscode, 'Shop => Ssl').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' // changed');
+  await expect(chart.getByRole('status')).toHaveCount(0);
 });
 
 test('optimizes attributes and shows their flow', async ({ vscode }) => {

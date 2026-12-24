@@ -30,6 +30,8 @@ Each one opens in a tab next to the model.
 
 **Display options**, in the graph, chooses what it shows: the attributes and their values, the types of the features, the direction (from top to bottom, or from left to right) and how many levels are open. A closed box says how many features it hides, such as `+3`. The options are remembered for all the models.
 
+After an operation about features, such as the dead ones, the graph **marks them**: dead features in red, false optional ones in orange and others in green. The marks go with **Clear**, or when the model changes.
+
 ## Metrics
 
 **Model Information** has the metrics of the model, such as the depth of the tree. They are calculated when you ask: **Compute the Model Metrics**.
