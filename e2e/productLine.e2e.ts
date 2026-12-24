@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, MOD, test, type VSCode } from './vscode';
 
@@ -88,32 +88,48 @@ test('makes a new configuration, with several instances, and its product', async
   await expect(feature(vscode, 'Name of customer')).toHaveAccessibleName(/not decided/);
 });
 
-test.describe('that was there before', () => {
-  // On Linux, VS Code may miss what other programs change in a folder that was just created.
-  const example = path.join(__dirname, '../dist/examples/icecream');
-  test.use({
-    files: Object.fromEntries(readdirSync(example, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
-      const file = path.join(entry.parentPath, entry.name);
-      return [path.join('icecream', path.relative(example, file)), readFileSync(file, 'utf8')];
-    })),
-  });
+test('marks what the model does not allow, and does not generate it', async ({ vscode }) => {
+  const { page } = vscode;
+  await create(vscode, 'Ice creams', 'icecream');
+  await expect(tree(vscode, 'Product Line')).toContainText('cup');
+  writeFileSync(vscode.file('icecream/configs/cup.uvl.json'), read(vscode, 'icecream/configs/cup.uvl.json').replace('"Cup"', '"Mug"'));
+  await expect(tree(vscode, 'Product Line').getByRole('treeitem', { name: /cup/ })).toContainText('not valid');
+  writeFileSync(vscode.file('icecream/templates/label.txt.jinja'), 'For {{ Customer }}\n');
+  await page.keyboard.press(`${MOD}+Shift+M`);
+  const problems = page.locator('.markers-panel');
+  await expect(problems).toContainText("The model has no feature 'Mug'");
+  await expect(problems).toContainText("The model has no feature 'Customer', nor the mapping");
+  await vscode.command('Generate All the Products');
+  await expect(notification(vscode, 'Not valid, so not generated: cup.')).toBeVisible();
+  expect(existsSync(vscode.file('icecream/products/cup'))).toBe(false);
+  expect(existsSync(vscode.file('icecream/products/cone/label.txt'))).toBe(true);
+});
 
-  test('marks what the model does not allow, and does not generate it', async ({ vscode }) => {
-    const { page } = vscode;
-    await vscode.openValid('model.uvl');
-    await vscode.onlyView('Product Line');
-    await expect(tree(vscode, 'Product Line')).toContainText('cup');
-    writeFileSync(vscode.file('icecream/configs/cup.uvl.json'), read(vscode, 'icecream/configs/cup.uvl.json').replace('"Cup"', '"Mug"'));
-    await expect(tree(vscode, 'Product Line').getByRole('treeitem', { name: /cup/ })).toContainText('not valid');
-    writeFileSync(vscode.file('icecream/templates/label.txt.jinja'), 'For {{ Customer }}\n');
-    await page.keyboard.press(`${MOD}+Shift+M`);
-    const problems = page.locator('.markers-panel');
-    await expect(problems).toContainText("The model has no feature 'Mug'");
-    await expect(problems).toContainText("The model has no feature 'Customer', nor the mapping");
-    await vscode.command('Generate All the Products');
-    await expect(notification(vscode, 'Not valid, so not generated: cup.')).toBeVisible();
-    expect(existsSync(vscode.file('icecream/products/cup'))).toBe(false);
-    expect(existsSync(vscode.file('icecream/products/cone/label.txt'))).toBe(true);
+test.describe('when VS Code does not see what other programs change', () => {
+  // As it happens on Linux, at times, in a folder that was just created.
+  test.use({ settings: { 'files.watcherExclude': { '**/icecream/**': true } } });
+  test.skip(process.platform === 'win32', 'there it always sees it');
+
+  test('follows it', async ({ vscode }) => {
+    await create(vscode, 'Ice creams', 'icecream');
+    const view = await vscode.onlyView('Product Line');
+    const row = (name: string) => view.getByRole('treeitem', { name: new RegExp(`configs/${name}\\.`) });
+    const cup = 'icecream/configs/cup.uvl.json';
+    const text = read(vscode, cup);
+    writeFileSync(vscode.file(cup), text.replace('"Cup"', '"Mug"'));
+    await expect(row('cup')).toContainText('not valid');
+    writeFileSync(vscode.file(cup), text);
+    await expect(row('cup')).not.toContainText('not valid');
+    writeFileSync(vscode.file('icecream/configs/other.uvl.json'), text);
+    await expect(row('other')).toBeVisible();
+    // Another folder with the same name.
+    renameSync(vscode.file('icecream/configs'), vscode.file('icecream/older'));
+    await expect(row('cup')).toHaveCount(0);
+    mkdirSync(vscode.file('icecream/configs'));
+    writeFileSync(vscode.file('icecream/configs/late.uvl.json'), text);
+    await expect(row('late')).toBeVisible();
+    writeFileSync(vscode.file('icecream/configs/late.uvl.json'), text.replace('"Cup"', '"Mug"'));
+    await expect(row('late')).toContainText('not valid');
   });
 });
 

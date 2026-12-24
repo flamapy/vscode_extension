@@ -12,6 +12,7 @@
 ### Fixed
 
 - In the configuration editor, a click right after another could take the value from before the first one.
+- On Linux, what other programs changed in a product line that was just created was not always seen.
 
 ## [1.0.0] - 2026-12-24
 

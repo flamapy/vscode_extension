@@ -1,3 +1,4 @@
+import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
 
@@ -113,9 +114,14 @@ export class Projects implements vscode.Disposable {
   /** The last answers about the use of the features, by folder. */
   private readonly usages = new Map<string, { key: string; usage: Promise<Project['usage']> }>();
 
+  /** On the folders of the projects, by path. */
+  private readonly watchers = new Map<string, FSWatcher>();
+  /** Those of the last time that the projects were read. */
+  private foldersRead = new Set<string>();
+
   constructor(private readonly models: Models, private readonly reasoner: Reasoner) {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*');
-    const onFile = (uri: vscode.Uri) => this.isRelevant(uri) && this.later();
+    const onFile = (uri: vscode.Uri) => this.onFile(uri);
     this.subscriptions = [
       this.changed, this.problems, watcher,
       watcher.onDidCreate(onFile), watcher.onDidChange(onFile), watcher.onDidDelete(onFile),
@@ -123,6 +129,34 @@ export class Projects implements vscode.Disposable {
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.later()),
     ];
     this.later();
+  }
+
+  private onFile(uri: vscode.Uri): void {
+    if (this.isRelevant(uri)) this.later();
+  }
+
+  /**
+   * On Linux, VS Code may miss for good what other programs change in a folder that was just
+   * created. On Windows it does not, and there a folder watched like this cannot be renamed.
+   */
+  private watch(folder: vscode.Uri): void {
+    const file = folder.fsPath;
+    this.foldersRead.add(file);
+    if (process.platform === 'win32' || this.watchers.has(file)) return;
+    try {
+      const watcher = watch(file, { persistent: false }, (event, name) => {
+        this.onFile(name ? vscode.Uri.joinPath(folder, name) : folder);
+        // Maybe the folder itself: another one with its name needs its own.
+        if (event === 'rename' && name === path.basename(file)) this.unwatch(file, watcher);
+      });
+      watcher.on('error', () => this.unwatch(file, watcher));
+      this.watchers.set(file, watcher);
+    } catch { /* there is no such folder */ }
+  }
+
+  private unwatch(file: string, watcher: FSWatcher): void {
+    watcher.close();
+    if (this.watchers.get(file) === watcher) this.watchers.delete(file);
   }
 
   private isRelevant(uri: vscode.Uri): boolean {
@@ -158,6 +192,7 @@ export class Projects implements vscode.Disposable {
     this.refreshing = (async () => {
       do {
         this.again = false;
+        this.foldersRead = new Set();
         try {
           this.all = await this.read();
         } catch (error) {
@@ -167,6 +202,7 @@ export class Projects implements vscode.Disposable {
     })();
     await this.refreshing;
     this.refreshing = undefined;
+    for (const [file, watcher] of this.watchers) if (!this.foldersRead.has(file)) this.unwatch(file, watcher);
     this.showProblems();
     this.changed.fire();
     void this.showUsage();
@@ -199,12 +235,15 @@ export class Projects implements vscode.Disposable {
   }
 
   private async readProject(folder: vscode.Uri, model: vscode.Uri, hasMapping: boolean): Promise<Project> {
+    // Before reading them, to miss nothing.
+    for (const uri of [folder, vscode.Uri.joinPath(folder, 'configs'), vscode.Uri.joinPath(folder, 'templates')]) this.watch(uri);
     const project: Project = { folder, model, modelText: await textOf(model), configurations: [], templates: {}, copies: [] };
     const files = (pattern: string) => vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), null);
     if (hasMapping) project.mapping = await textOf(vscode.Uri.joinPath(folder, 'mapping.csv'));
     for (const uri of await files('templates/**/*')) {
       const file = uri.path.slice(folder.path.length + '/templates/'.length);
       if (file.endsWith('.DS_Store')) continue;
+      this.watch(vscode.Uri.joinPath(uri, '..'));
       if (TEMPLATE.test(file)) project.templates[file] = await textOf(uri);
       else project.copies.push(file);
     }
@@ -317,6 +356,7 @@ export class Projects implements vscode.Disposable {
 
   dispose(): void {
     clearTimeout(this.timer);
+    for (const [file, watcher] of this.watchers) this.unwatch(file, watcher);
     for (const subscription of this.subscriptions) subscription.dispose();
   }
 }

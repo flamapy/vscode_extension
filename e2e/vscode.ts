@@ -55,12 +55,12 @@ export interface VSCode {
   onlyView(name: string): Promise<Locator>;
 }
 
-export async function launch(files: Record<string, string>, trusted = true): Promise<VSCode & { close(): Promise<void> }> {
+export async function launch(files: Record<string, string>, trusted = true, settings: Record<string, unknown> = {}): Promise<VSCode & { close(): Promise<void> }> {
   const home = await mkdtemp(path.join(process.env.E2E_TMP ?? tmpdir(), 'fv-'));
   const folder = path.join(home, 'work');
   await mkdir(path.join(home, 'user/User'), { recursive: true });
   await mkdir(folder);
-  await writeFile(path.join(home, 'user/User/settings.json'), JSON.stringify(SETTINGS));
+  await writeFile(path.join(home, 'user/User/settings.json'), JSON.stringify({ ...SETTINGS, ...settings }));
   for (const [name, content] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(folder, name)), { recursive: true });
     await writeFile(path.join(folder, name), content);
@@ -167,11 +167,12 @@ export async function launch(files: Record<string, string>, trusted = true): Pro
 
 type Files = Record<string, string>;
 
-export const test = base.extend<{ files: Files; trusted: boolean; vscode: VSCode }>({
+export const test = base.extend<{ files: Files; trusted: boolean; settings: Record<string, unknown>; vscode: VSCode }>({
   files: [{}, { option: true }],
   trusted: [true, { option: true }],
-  vscode: async ({ files, trusted }, use, testInfo) => {
-    const vscode = await launch(files, trusted);
+  settings: [{}, { option: true }],
+  vscode: async ({ files, trusted, settings }, use, testInfo) => {
+    const vscode = await launch(files, trusted, settings);
     await use(vscode);
     if (testInfo.status !== testInfo.expectedStatus) {
       await vscode.page.screenshot({ path: testInfo.outputPath('window.png') }).catch(() => {});
