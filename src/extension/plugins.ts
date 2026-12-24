@@ -241,6 +241,9 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
 
     // The changes that the plugins make are already in the tab.
     let writing = false;
+    // As in the web IDE, a plugin may validate another text, and ask about that one until it
+    // validates the one of the document again.
+    let other: string | undefined;
     // One after the other: a call is about the text that the messages before it left.
     let queue: Promise<unknown> = Promise.resolve();
     const inOrder = (task: () => unknown) => {
@@ -281,8 +284,9 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
             break;
           case 'call':
             inOrder(() => {
+              if (message.name === 'validateModel') other = message.args[0] === document.getText() ? undefined : String(message.args[0]);
               // Not waited for: another call may have to stop this one.
-              this.answer(model, message).then((value) => post({ type: 'answer', id: message.id, value }),
+              this.answer(model, message, other).then((value) => post({ type: 'answer', id: message.id, value }),
                 ({ name, message: text }: Error) => post({ type: 'answer', id: message.id, error: { name, message: text } }));
             });
             break;
@@ -337,10 +341,11 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     tab.load();
   }
 
-  private async answer(model: Model, { method, name, args }: Extract<FromPlugins, { type: 'call' }>): Promise<unknown> {
+  private async answer(model: Model, { method, name, args }: Extract<FromPlugins, { type: 'call' }>, other?: string): Promise<unknown> {
     const { analysis, worker } = model;
     switch (method) {
       case 'engine': {
+        if (other !== undefined) return this.models.workerFor(() => other, model.uri).call(name, args[0]);
         // The validation of VS Code serves for the tab.
         const known = name === 'validateModel' && args[0] === model.document.getText() && (await analysis.ensureValidated());
         return known || worker.call(name, args[0]);

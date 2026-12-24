@@ -10,6 +10,7 @@ export default {
   manifest: { id: 'test.everything', name: 'Everything', version: '1.2.3', engines: { pluginApi: '^1.2.0' }, dependencies: ['flamapy.engine'] },
   activate({ shell, services, settings, subscriptions }) {
     const analysis = services.get(serviceId('flamapy.engine.analysis'));
+    const worker = services.get(serviceId('flamapy.engine.worker'));
     const editor = services.get(serviceId('flamapy.engine.modelEditor'));
     const { documents } = shell;
 
@@ -41,6 +42,14 @@ export default {
         button('Rename', attempt(() => editor.renameFeature('Card', 'CreditCard'))),
         button('Name for no template', attempt(() => editor.renameFeature('Card', 'Credit card'))),
         button('Wrong name', attempt(() => editor.renameFeature('Card', 'Cash'))),
+        button('Another text', attempt(async () => {
+          const count = () => worker.call('executeFacadeOperation', { method: 'configurations_number', args: {}, withData: true });
+          const [, other, , own] = await Promise.all([
+            worker.call('validateModel', 'features\n    A\n        optional\n            B\n'), count(),
+            worker.call('validateModel', documents.getText()), count(),
+          ]);
+          throw new Error([other, own].map(({ result }) => JSON.parse(result).data).join(' and '));
+        })),
         button('Undo', async () => documents.undo()),
         button('Export', attempt(async () => shell.files.save('model.json', new Blob([await analysis.exportModel('json')])))),
         button('Problem', async () => shell.problems.set('test', [{ message: 'A problem of the plugin', severity: 'warning', line: 2 }])),

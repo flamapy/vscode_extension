@@ -63,6 +63,9 @@ test('a plugin reads and changes the model, with one step of undo for each chang
 
   await click('Wrong name');
   await expect(chart.getByTestId('error')).toContainText("already a feature 'Cash'");
+  // Questions about another text, without changing this one: Shop has Card, Cash or both.
+  await click('Another text');
+  await expect(chart.getByTestId('error')).toHaveText('2 and 3');
   // Everywhere, as any other renaming, and with the same limits.
   await click('Name for no template');
   await expect(chart.getByTestId('error')).toContainText('A template uses');
