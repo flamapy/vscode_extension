@@ -1,13 +1,13 @@
 # Change Log
 
-## [Unreleased]
+## [1.0.0] - not released yet
 
 ### Added
 
 - Product lines: create one from an example, generate and preview its products with UVengine, and see where the templates use each feature.
 - A configuration editor that says why a configuration is not valid, also with numbers, texts and features with several instances.
 - The configuration editor selects and rules out what the constraints imply, says why, counts the configurations that are left, fixes conflicts and completes the rest.
-- Dead features, false optional features and redundant constraints as problems, with their reasons.
+- Dead features, false optional features and redundant constraints as problems, with their reasons. Also those that come from numbers and attributes.
 - Go to definition, references and renaming of features, in the whole product line.
 - Many configurations at once: every feature, every pair, every three, random or all. Warnings about the features that no configuration has, or that all have, and a table of features and configurations.
 - Comparison of a model with an older version: refactoring, generalization, specialization or neither. It also says which configurations stop being valid, and fixes them.

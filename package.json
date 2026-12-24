@@ -9,8 +9,7 @@
   },
   "homepage": "https://www.flamapy.org",
   "license": "GPL-3.0-only",
-  "version": "3.0.0",
-  "preview": true,
+  "version": "1.0.0",
   "publisher": "diversolab",
   "engines": {
     "vscode": "^1.90.0"
