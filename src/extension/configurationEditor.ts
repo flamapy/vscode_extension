@@ -470,7 +470,7 @@ export class ConfigurationEditor implements vscode.TreeDataProvider<Item>, vscod
         void check(draft.worker, draft.description, draft.config).then((result) => {
           if (turn !== this.updates) return;
           draft.check = result;
-          this.changed.fire(STATUS);
+          this.changed.fire(result.reasons.length > 0 ? undefined : STATUS); // the features show theirs
         }, () => {});
       }
     }

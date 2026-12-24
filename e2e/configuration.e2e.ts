@@ -44,3 +44,15 @@ test('fixes the conflicts, and completes the configuration', async ({ vscode }) 
   await vscode.command('Complete the Configuration');
   await expect(view(vscode)).toContainText('Valid configuration');
 });
+
+test.describe('with numbers', () => {
+  test.use({ files: { 'prices.uvl': 'features\n    Shop\n        optional\n            Pay {Price 5}\n            Gold {Price 50}\nconstraints\n    Gold => sum(Price) < 20\n' } });
+
+  test('marks the feature of a constraint that only a solver can check', async ({ vscode }) => {
+    await vscode.openValid('prices.uvl');
+    await vscode.onlyView('Configuration');
+    await feature(vscode, 'Gold').click();
+    await expect(view(vscode)).toContainText('It does not satisfy the constraint');
+    await expect(view(vscode).locator('.codicon-error')).toHaveCount(2); // the state, and the feature
+  });
+});
