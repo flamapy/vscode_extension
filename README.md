@@ -80,4 +80,4 @@ If you use the analysis, cite the flamapy IDE ([10.1145/3715340.3715436](https:/
 
 ## Licences
 
-The code of this extension is under the [LGPL 3](LICENSE.md), as flamapy. The package also includes UVengine and its two examples (GPL 3 or later), Pyodide (MPL 2.0), Jinja and MarkupSafe (BSD), and the solvers and libraries that flamapy uses, each under its own licence.
+This extension is under the [GPL 3](LICENSE.md), because it includes UVengine. The package also has flamapy ([LGPL 3](LICENSE-LGPL.md)), UVengine and its two examples (GPL 3 or later), Pyodide (MPL 2.0), Jinja and MarkupSafe (BSD), and the solvers and libraries that flamapy uses, each under its own licence.
