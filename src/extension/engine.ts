@@ -34,10 +34,13 @@ function startThread(script: string, workerData: unknown, onCrash: () => void): 
   return worker as unknown as Worker;
 }
 
+/** Python asks for the wheels here, and the thread reads them from the disk. No such server can exist. */
+const SERVED = 'https://engine.invalid/';
+
 /** `dist` is the folder of the built extension. */
 export function createEngine(dist: string, settings: PluginSettings): Engine {
   // UVengine and what it needs, which load with the first product line.
-  const productWheels = readdirSync(path.join(dist, 'engine/products')).map((file) => url(`products/${file}`));
+  const productWheels = readdirSync(path.join(dist, 'engine/products')).map((file) => `${SERVED}products/${file}`);
   function url(file: string): string {
     return pathToFileURL(path.join(dist, 'engine', file)).href + (file === '' ? '/' : '');
   }
@@ -48,6 +51,7 @@ export function createEngine(dist: string, settings: PluginSettings): Engine {
           path.join(dist, 'engine.js'),
           {
             pyodide: url('pyodide/pyodide.mjs'),
+            served: { address: SERVED, folder: url('') },
             scripts: [url('webworker.js'), url('products.js')],
             productAssets: { folder: url(''), wheels: productWheels },
           },
@@ -58,7 +62,7 @@ export function createEngine(dist: string, settings: PluginSettings): Engine {
         loader: url('flamapy.js'),
         bridge: url('flamapy_ide.py'),
         pyodide: `${url('pyodide')}/`,
-        wheels: `${url('wheels')}/`,
+        wheels: `${SERVED}wheels/`,
       }),
       pluginChoices,
     });

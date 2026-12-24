@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { runInThisContext } from 'node:vm';
 import { parentPort, workerData } from 'node:worker_threads';
 
-const { scripts, pyodide, productAssets } = workerData as {
+const { scripts, pyodide, productAssets, served } = workerData as {
   scripts: string[];
+  /** An address that `fetch` takes from a folder: `file:` ones do not work for Python on Windows. */
+  served: { address: string; folder: string };
   pyodide: string;
   productAssets: { folder: string; wheels: string[] };
 };
@@ -33,7 +35,8 @@ scope.importScripts = (...urls: string[]) => {
 
 const fetchOutside = globalThis.fetch;
 scope.fetch = async (input: string | URL | Request, init?: RequestInit) => {
-  const url = input instanceof Request ? input.url : String(input);
+  let url = input instanceof Request ? input.url : String(input);
+  if (url.startsWith(served.address)) url = served.folder + url.slice(served.address.length);
   if (!url.startsWith('file:')) return fetchOutside(input, init);
   const file = fileURLToPath(url);
   try {
