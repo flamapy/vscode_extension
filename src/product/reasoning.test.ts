@@ -6,6 +6,7 @@ import { createEngine, type Engine } from '../extension/engine';
 import { Reasoner } from '../extension/reasoner';
 import { checkConfiguration } from './check';
 import { featuresOf, type ModelDescription, type Values } from './model';
+import { hasNumbers, joinDefects, type Defect } from './reasoning';
 
 // Against every configuration of small models. The built engine: npm run build first.
 let engine: Engine;
@@ -133,6 +134,62 @@ describe('against every product of random models', () => {
           products({ ...model, constraints: model.constraints.filter((__, other) => other !== index) }).length === all.length));
     }
     expect([...kinds].sort()).toEqual(['dead', 'falseOptional', 'redundant', 'void']);
+  });
+
+  it('finds the defects of the constraints with numbers', async () => {
+    const kinds = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      // Each feature has a price, and some constraints are about sums of them.
+      const prices = Object.fromEntries('BCDEFGH'.split('').map((name) => [name, 1 + random(9)]));
+      const [x, y] = ['BCDEFGH'[random(7)]!, 'BCDEFGH'[random(7)]!];
+      const [most, least] = [4 + random(25), random(15)];
+      const logic = randomModel();
+      const text = `${logic.replace(/^( +)([B-H])$/gm, (_, space, name) => `${space}${name} {Price ${prices[name]}}`)}    sum(Price) < ${most}\n    ${x}.Price + ${y}.Price >= ${least}\n`;
+      const all = products(await describeModel(logic)).filter((config) => {
+        const price = (name: string) => (config[name] ? prices[name]! : 0);
+        return 'BCDEFGH'.split('').reduce((sum, name) => sum + price(name), 0) < most && price(x) + price(y) >= least;
+      });
+      const model = await describeModel(text);
+      expect(hasNumbers(model)).toBe(true);
+      const known = (await call('defects', { model })).defects as Defect[];
+      const more = known.some(({ kind }) => kind === 'void') ? { defects: [], complete: true }
+        : await engine.worker.call('products.numberDefects', { known, seconds: 60 }) as { defects: Defect[]; complete: boolean };
+      expect(more.complete).toBe(true);
+      const defects = joinDefects(model, known, more.defects);
+      more.defects.forEach(({ kind, reasons }) => (kinds.add(kind), expect(kind === 'redundant' || reasons.length > 0).toBe(true)));
+      const of = (kind: string) => defects.flatMap((defect) => (defect.kind === kind && 'feature' in defect ? [defect.feature] : [])).sort();
+      expect(of('void').length).toBe(all.length === 0 ? 1 : 0);
+      if (all.length === 0) continue;
+      const parents = new Map([...featuresOf(model.root)].flatMap((parent) => parent.groups.flatMap((group) =>
+        group.children.map((child) => [child.name, { parent: parent.name, optional: group.children.length === 1 && group.cardinality[0] === 0 }] as const))));
+      const isDead = (name: string) => !all.some((config) => config[name]);
+      expect(of('dead')).toEqual([...parents.keys()].filter((name) => isDead(name) && !isDead(parents.get(name)!.parent)).sort());
+      expect(of('falseOptional')).toEqual([...parents.keys()].filter((name) => {
+        const { parent, optional } = parents.get(name)!;
+        return optional && !isDead(name) && all.every((config) => !config[parent] || config[name]);
+      }).sort());
+    }
+    expect([...kinds].sort()).toEqual(['dead', 'falseOptional', 'redundant', 'void']);
+  });
+
+  it('knows the values of the features', async () => {
+    const model = await describeModel(`features
+    Server
+        optional
+            Integer Ports
+            Large {Memory 64}
+            Small {Memory 8}
+constraints
+    Ports > 3
+    sum(Memory) < 60
+    Ports >= 0
+`);
+    const { defects } = await engine.worker.call('products.numberDefects', { known: [] }) as { defects: Defect[] };
+    expect(defects.map(({ kind, reasons, ...rest }) => [kind, Object.values(rest)[0], reasons])).toEqual([
+      ['falseOptional', 'Ports', [model.constraints[0]!.text]],
+      ['dead', 'Large', [model.constraints[1]!.text]],
+      ['redundant', 2, [model.constraints[0]!.text]],
+    ]);
   });
 
   it('compares two versions', async () => {

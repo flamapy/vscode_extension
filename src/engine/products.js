@@ -1,5 +1,5 @@
 /* global handleMessage:writable, flamapyReadyPromise */
-// Actions that the extension adds to the engine: product lines, in products.py. It loads after
+// Actions that the extension adds to the engine: product lines and defects, in Python. It loads after
 // webworker.js, whose queue then also has these.
 const ideActions = handleMessage;
 let productsReady;
@@ -7,8 +7,10 @@ let productsReady;
 async function loadProducts({ folder, wheels }) {
   const { pyodide } = self.flamapy;
   if (wheels.length > 0) await self.flamapy.installPlugin({ wheelRefs: wheels });
-  const source = await fetch(new URL('products.py', folder));
-  await pyodide.runPythonAsync(await source.text());
+  for (const file of ['products.py', 'numbers.py']) {
+    const source = await fetch(new URL(file, folder));
+    await pyodide.runPythonAsync(await source.text());
+  }
 }
 
 /** Leaves the files that a model imports next to where flamapy reads it, and only those. */

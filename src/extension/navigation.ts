@@ -138,6 +138,47 @@ export function registerNavigation(projects: Projects, models: Models): vscode.D
   const rangeOf = (document: vscode.TextDocument, { start, end }: Place) =>
     new vscode.Range(document.positionAt(start), document.positionAt(end));
 
+  const renameProvider: vscode.RenameProvider = {
+    async prepareRename(document, position) {
+      const feature = await featureAt(document, position);
+      if (!feature) throw new Error('There is no feature here.');
+      return { range: feature.range, placeholder: (await locate(feature.from, feature.name)).name };
+    },
+    async provideRenameEdits(document, position, typed) {
+      const feature = await featureAt(document, position);
+      if (!feature) throw new Error('There is no feature here.');
+      const declared = await locate(feature.from, feature.name);
+      const newName = typed.replace(/^"(.*)"$/, '$1');
+      const problem = nameProblem(newName);
+      if (problem) throw new Error(problem);
+      const edit = new vscode.WorkspaceEdit();
+      if (newName === declared.name) return edit;
+      const model = await vscode.workspace.openTextDocument(declared.uri);
+      if (uvlNames(model.getText()).uses.some(({ name }) => name === newName)) throw new Error(`There is already a feature '${newName}'.`);
+      for (const { document: file, places } of await placesOf(declared, newName)) {
+        for (const place of places) edit.replace(file.uri, rangeOf(file, place), place.newText);
+      }
+      return edit;
+    },
+  };
+
+  // VS Code asks only the last one that was registered. The language server of UVL (UVLS) starts
+  // later, and only knows the models: the configurations and the templates would keep the old name.
+  let rename = vscode.languages.registerRenameProvider(NAMES, renameProvider);
+  let timer: NodeJS.Timeout | undefined;
+  const renaming = vscode.Disposable.from(
+    { dispose: () => rename.dispose() },
+    vscode.window.onDidChangeTextEditorSelection(({ textEditor }) => {
+      if (textEditor.document.languageId !== 'uvl' || !vscode.extensions.getExtension('caradhras.uvls-code')?.isActive) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const last = rename;
+        rename = vscode.languages.registerRenameProvider(NAMES, renameProvider);
+        last.dispose();
+      }, 100);
+    }),
+  );
+
   return vscode.Disposable.from(
     vscode.languages.registerHoverProvider(EVERYWHERE, {
       async provideHover(document, position) {
@@ -162,29 +203,8 @@ export function registerNavigation(projects: Projects, models: Models): vscode.D
           .filter(({ uri, range }) => includeDeclaration || !place || uri.toString() !== place.uri.toString() || !range.isEqual(place.range));
       },
     }),
-    vscode.languages.registerRenameProvider(NAMES, {
-      async prepareRename(document, position) {
-        const feature = await featureAt(document, position);
-        if (!feature) throw new Error('There is no feature here.');
-        return { range: feature.range, placeholder: (await locate(feature.from, feature.name)).name };
-      },
-      async provideRenameEdits(document, position, typed) {
-        const feature = await featureAt(document, position);
-        if (!feature) throw new Error('There is no feature here.');
-        const declared = await locate(feature.from, feature.name);
-        const newName = typed.replace(/^"(.*)"$/, '$1');
-        const problem = nameProblem(newName);
-        if (problem) throw new Error(problem);
-        const edit = new vscode.WorkspaceEdit();
-        if (newName === declared.name) return edit;
-        const model = await vscode.workspace.openTextDocument(declared.uri);
-        if (uvlNames(model.getText()).uses.some(({ name }) => name === newName)) throw new Error(`There is already a feature '${newName}'.`);
-        for (const { document: file, places } of await placesOf(declared, newName)) {
-          for (const place of places) edit.replace(file.uri, rangeOf(file, place), place.newText);
-        }
-        return edit;
-      },
-    }),
+    renaming,
+    { dispose: () => clearTimeout(timer) },
   );
 }
 

@@ -42,7 +42,7 @@ It is enough to change one of the reasons.
 - Of the features below a dead one only the dead one is shown.
 - For a feature that is not really optional, the light bulb can **make it mandatory**. Its lines move with it.
 - The search stops after about ten seconds, so with a very large model some defects may be missing. The operations of [Analysis](analysis.md) have no limit.
-- Constraints with arithmetic, or that relate different instances of a feature, are not taken into account. A defect that is shown is always true, but there may be others.
+- Constraints with numbers, texts or attributes, such as `sum(Price) < 100`, are read by Z3, for three seconds more at most. They are left out if Z3 is not installed, or if the model has features with several instances. So are the constraints that relate different instances. A defect that is shown is always true, but there may be others.
 - To turn it off: the setting `flamapy.modelDefects`.
 
 ## Writing
@@ -97,3 +97,7 @@ Put the cursor on its name and press `F2`, in the model, in a configuration or i
 `Shift+Enter` shows the changes before they are made. The names that the mapping gives to the features stay as they are, and so does the text of the templates that is not code. If a template uses the feature as a variable, the new name can only have letters, numbers and `_`.
 
 The files in `products` do not change until you generate them again.
+
+## With the language server of UVL
+
+This extension and [UVLS](https://github.com/Universal-Variability-Language/uvl-lsp) can be installed together. Each one shows its own problems and suggestions, so some appear twice. Renaming a feature is always done by this one, because it also changes the configurations and the templates.

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { defectText, type Defect } from '../product/reasoning';
+import { defectText, hasNumbers, joinDefects, type Defect } from '../product/reasoning';
 import type { ModelDescription } from '../product/model';
 import { importOf, uvlNames, type UvlNames } from '../product/uvlNames';
 import { makeMandatory } from '../product/uvlTree';
@@ -48,7 +48,12 @@ export class Defects implements vscode.CodeActionProvider, vscode.Disposable {
     const isOld = () => model.document.isClosed || model.store.getText() !== text;
     if (isOld()) return;
     const description = await describeModel(model.worker);
-    const { defects } = await this.reasoner.ask.defects(description);
+    let { defects } = await this.reasoner.ask.defects(description);
+    if (isOld()) return;
+    if (hasNumbers(description) && !defects.some(({ kind }) => kind === 'void')) {
+      const more = await model.worker.call('products.numberDefects', { known: defects }).catch(() => undefined) as { defects: Defect[] } | undefined;
+      defects = joinDefects(description, defects, more?.defects ?? []);
+    }
     if (isOld() || !this.models.get(model.uri)) return;
     const names = uvlNames(text);
     this.problems.set(model.uri, defects.flatMap((defect) => {

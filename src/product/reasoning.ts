@@ -1,4 +1,4 @@
-import type { ModelDescription, Values } from './model';
+import { featuresOf, type Formula, type ModelDescription, type Values } from './model';
 import type { Path } from './edit';
 
 // The questions that reasoning.py answers.
@@ -82,6 +82,23 @@ export function defectText(defect: Defect): string {
     case 'falseOptional': return `'${defect.feature}' is not really optional: every product with '${defect.parent}' has it.${because}`;
     case 'redundant': return `This constraint is redundant: the rest of the model already implies it.${because}`;
   }
+}
+
+/** Whether some constraints have numbers, texts or attributes. Those the SAT solver leaves out. */
+export function hasNumbers({ root, constraints }: ModelDescription): boolean {
+  const isLogic = (formula: Formula): boolean => formula !== null && ('feature' in formula || formula.args.every(isLogic));
+  // flamapy does not know the several instances of a feature: its answer would be of another model.
+  return constraints.some(({ formula }) => !isLogic(formula)) && ![...featuresOf(root)].some(({ instances }) => instances);
+}
+
+/** All the defects: what is below a dead feature is not one more. */
+export function joinDefects({ root }: ModelDescription, logic: Defect[], numbers: Defect[]): Defect[] {
+  const empty = numbers.find(({ kind }) => kind === 'void');
+  if (empty) return [empty];
+  const dead = new Set(numbers.flatMap((defect) => (defect.kind === 'dead' ? [defect.feature] : [])));
+  const below = new Set([...featuresOf(root)].filter(({ name }) => dead.has(name)).flatMap((feature) => [...featuresOf(feature)].slice(1)).map(({ name }) => name));
+  return [...logic, ...numbers].filter((defect) => defect.kind === 'redundant'
+    || (!below.has(defect.feature) && !(defect.kind === 'falseOptional' && dead.has(defect.feature))));
 }
 
 /** What a comparison says, for the panel of results. */
