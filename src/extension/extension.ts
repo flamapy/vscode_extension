@@ -12,6 +12,7 @@ import { registerFileCommands } from './files';
 import { registerGuideCommand } from './guide';
 import { registerLanguage } from './language';
 import { Metrics } from './metrics';
+import { Memory } from './memory';
 import { Models } from './models';
 import { registerGraphEditing } from './graphEditing';
 import { registerNavigation } from './navigation';
@@ -28,14 +29,15 @@ import { createStatusBar } from './statusBar';
 import { ProductTests } from './testing';
 
 export function activate(context: vscode.ExtensionContext): void {
-  const settings = new EngineSettings(context.globalState);
+  const memory = new Memory(context.globalState);
+  const settings = new EngineSettings(memory);
   // It starts now, so that it is ready when the user runs the first operation.
   const engine = createEngine(path.join(context.extensionPath, 'dist'), settings);
   const models = new Models(engine, settings);
   const results = new Results();
-  const charts = new Charts(context.extensionUri, engine, models, results, settings, context.globalState);
+  const charts = new Charts(context.extensionUri, engine, models, results, settings, memory);
   const operations = new Operations(engine, models, results, settings);
-  const plugins = new Plugins(context.extensionUri, engine, models, operations, results, settings, context.globalState);
+  const plugins = new Plugins(context.extensionUri, engine, models, operations, results, settings, memory);
   operations.pluginViews = () => plugins.views();
   const reasoner = new Reasoner(path.join(context.extensionPath, 'dist'));
   // The defects and the use of the features may take seconds: the editor does not wait for them.
