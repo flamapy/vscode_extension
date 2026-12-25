@@ -42,7 +42,7 @@ export interface VSCode {
   status: Locator;
   command(name: string): Promise<void>;
   /** Chooses in the list that is open. */
-  pick(option: string | RegExp): Promise<void>;
+  pick(option: string | RegExp, timeout?: number): Promise<void>;
   /** Writes in the field that is open, and accepts. */
   answer(text?: string): Promise<void>;
   open(file: string): Promise<void>;
@@ -112,8 +112,8 @@ export async function launch(files: Record<string, string>, trusted = true, sett
         await rows.filter({ hasText: name }).first().click({ timeout });
       }).toPass({ timeout: 20_000 });
     },
-    async pick(option) {
-      await rows.filter({ hasText: option }).first().click();
+    async pick(option, timeout) {
+      await rows.filter({ hasText: option }).first().click({ timeout });
     },
     async answer(text) {
       await input.waitFor();

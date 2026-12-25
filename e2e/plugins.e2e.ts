@@ -152,9 +152,12 @@ test('a plugin connects to another site only if the user allows it', async ({ vs
     expect(seen).toEqual([]);
 
     const again = async (action: string) => {
-      await vscode.command('Manage Plugins');
-      await vscode.pick('Everything');
-      await vscode.pick(action);
+      // The menu closes if the tab of the plugin, which is loading, takes the focus.
+      await expect(async () => {
+        await vscode.command('Manage Plugins');
+        await vscode.pick('Everything', 5_000);
+        await vscode.pick(action, 5_000);
+      }).toPass();
       await expect(chart.getByTestId('features')).toContainText('Shop', { timeout: 30_000 });
     };
     await again('Load It Again');
