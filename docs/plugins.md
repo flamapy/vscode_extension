@@ -43,7 +43,7 @@ It is the same as for the web IDE: see [how to write a plugin](https://github.co
 - connect with `fetch` to sites other than its own, and those of the other installed plugins. For the others there is a service, that asks the user:
 
 ```js
-const network = services.get('flamapy.network'); // only in VS Code, after 1.2.0
+const network = services.get('flamapy.network'); // only in VS Code, since 1.3.0
 const connect = network.fetchFor(import.meta.url);
 const response = await connect('http://localhost:8000/v1/models');
 ```
