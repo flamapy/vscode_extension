@@ -1,5 +1,15 @@
 # Change Log
 
+## [Unreleased]
+
+### Added
+
+- A plugin can connect to other sites, or to a server in your computer, if you allow it. VS Code asks once for each plugin and address, and **Manage Plugins…** takes it back.
+
+### Fixed
+
+- Two settings that a plugin changed at almost the same time could leave only the last one.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added

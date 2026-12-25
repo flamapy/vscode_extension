@@ -124,6 +124,56 @@ test('a plugin installs Python packages only if the user allows it, and only its
   await expect(dialog(vscode)).toContainText('install Python packages?');
 });
 
+test('a plugin connects to another site only if the user allows it', async ({ vscode }) => {
+  const { chart } = vscode;
+  const click = (name: string) => chart.getByRole('button', { name, exact: true }).click();
+  const error = chart.getByTestId('error');
+  const seen: string[] = [];
+  const other = createServer(async (request, response) => {
+    let body = '';
+    for await (const piece of request) body += piece;
+    seen.push(`${request.method} ${request.headers.authorization} ${body}`);
+    response.write('one ');
+    setTimeout(() => response.end('two'), 50);
+  });
+  await new Promise<void>((resolve) => { other.listen(0, '127.0.0.1', resolve); });
+  const host = `127.0.0.1:${(other.address() as AddressInfo).port}`;
+  try {
+    await vscode.openValid('shop.uvl');
+    await install(vscode, `${site}/plugin.js`);
+    await expect(chart.getByTestId('features')).toContainText('Shop', { timeout: 30_000 });
+    await chart.getByLabel('Note').fill(`http://${host}/x`);
+    await click('Connect alone');
+    await expect(error).toContainText('Failed to fetch');
+    await click('Connect');
+    await expect(dialog(vscode)).toContainText(`Allow Everything to connect to ${host}?`);
+    await dialog(vscode).getByRole('button', { name: 'Cancel' }).click();
+    await expect(error).toContainText(`not allowed to connect to ${host}`);
+    expect(seen).toEqual([]);
+
+    const again = async (action: string) => {
+      await vscode.command('Manage Plugins');
+      await vscode.pick('Everything');
+      await vscode.pick(action);
+      await expect(chart.getByTestId('features')).toContainText('Shop', { timeout: 30_000 });
+    };
+    await again('Load It Again');
+    await click('Connect');
+    await dialog(vscode).getByRole('button', { name: 'Allow' }).click();
+    await expect(error).toHaveText('200 one two');
+    expect(seen).toEqual(['POST Bearer key hello']);
+    // Once is enough, until the user takes it back.
+    await again('Load It Again');
+    await click('Connect');
+    await expect(error).toHaveText('200 one two');
+    await again('Forget Where It May Connect To');
+    await click('Connect');
+    await expect(dialog(vscode)).toContainText('connect to');
+  } finally {
+    other.close();
+  }
+});
+
 test('the plugins have their views, panels, windows, actions and operations', async ({ vscode }) => {
   const { chart, page, results } = vscode;
   const bar = chart.getByRole('toolbar', { name: 'Plugins' });

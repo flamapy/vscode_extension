@@ -54,6 +54,12 @@ export default {
           await worker.call('installPlugin', { wheelRefs: [new URL('hello_python-1.0-py3-none-any.whl', import.meta.url).href] });
           throw new Error('Installed');
         })),
+        button('Connect', attempt(async () => {
+          const connect = services.get(serviceId('flamapy.network')).fetchFor(import.meta.url);
+          const response = await connect(settings.get('note'), { method: 'POST', headers: { authorization: 'Bearer key' }, body: 'hello' });
+          throw new Error(`${response.status} ${await response.text()}`);
+        })),
+        button('Connect alone', attempt(() => fetch(settings.get('note')))),
         button('Python of others', attempt(() => worker.call('installPlugin', { wheelRefs: ['https://example.org/a-1.0-py3-none-any.whl'] }))),
         button('Undo', async () => documents.undo()),
         button('Export', attempt(async () => shell.files.save('model.json', new Blob([await analysis.exportModel('json')])))),

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { SHARED_MODULES } from '@flamapy/ide-plugin-api';
 import * as vscode from 'vscode';
 
+import type { NetworkRequest } from '../shared/network';
 import type { EngineState, FromPlugins, LoadedPlugin, PluginAction, ToPlugins } from '../shared/plugins';
 import { registerCommand } from './commands';
 import type { EngineWorkerService } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
@@ -9,6 +10,7 @@ import type { Engine } from './engine';
 import { saveAs } from './files';
 import { renameEverywhere } from './graphEditing';
 import type { Model, Models } from './models';
+import { Connections } from './network';
 import { askInputs, type Operations } from './operations';
 import { editOf } from './outline';
 import type { Results } from './results';
@@ -23,6 +25,8 @@ const KNOWN = 'plugins.known';
 const SETTINGS = 'plugins.settings';
 /** The addresses of the plugins that may install Python packages. */
 const PYTHON = 'plugins.python';
+/** The sites that each plugin may connect to, by its address. */
+const SITES = 'plugins.sites';
 const EXAMPLE = 'https://www.flamapy.org/flamapyide-plugin-featuredraw/featuredraw.js';
 
 /**
@@ -75,6 +79,10 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
   private readonly subscriptions: vscode.Disposable[];
   /** The answers about installing Python, by the address of the plugin, until they are loaded again. */
   private readonly pythonAnswers = new Map<string, Promise<boolean>>();
+  /** The same about the sites, by the address of the plugin and the one of the site. */
+  private readonly siteAnswers = new Map<string, Promise<boolean>>();
+  /** One question at a time. */
+  private lastQuestion: Promise<unknown> = Promise.resolve();
   /** The view to show first in the tab that is being opened. */
   private nextView: string | undefined;
 
@@ -175,6 +183,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     const name = known[address]?.name ?? address;
     const action = await vscode.window.showQuickPick([
       { label: '$(refresh) Load It Again', detail: 'To get its last version', run: () => this.reload() },
+      ...(this.sites[address]?.length ? [{ label: '$(debug-disconnect) Forget Where It May Connect To', detail: this.sites[address].map((site) => new URL(site).host).join(', '), run: () => this.forgetSites(address) }] : []),
       { label: '$(trash) Uninstall It', detail: address, run: () => this.save(addresses.filter((other) => other !== address)) },
     ], { title: name });
     await action?.run();
@@ -190,7 +199,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     if (!this.addresses.includes(address)) {
       const answer = await vscode.window.showWarningMessage(`Install the plugin of ${new URL(address).host}?`, {
         modal: true,
-        detail: `${address}\n\nIt is a program that is downloaded each time that it opens. It can read and change the models that you open with the plugins. It cannot read other files, unless you also allow it to install Python packages. Only install plugins that you trust.`,
+        detail: `${address}\n\nIt is a program that is downloaded each time that it opens. It can read and change the models that you open with the plugins. It cannot read other files, unless you also allow it to install Python packages, nor connect to other sites without asking you. Only install plugins that you trust.`,
       }, 'Install');
       if (answer !== 'Install') return;
       await this.save([...this.addresses, address]);
@@ -203,6 +212,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     await this.memory.update(ADDRESSES, addresses);
     await this.memory.update(KNOWN, Object.fromEntries(Object.entries(this.known).filter(([address]) => addresses.includes(address))));
     await this.memory.update(PYTHON, this.withPython.filter((address) => addresses.includes(address)));
+    await this.memory.update(SITES, Object.fromEntries(Object.entries(this.sites).filter(([address]) => addresses.includes(address))));
     this.reload();
     this.changed.fire();
   }
@@ -235,8 +245,43 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     return true;
   }
 
+  private get sites(): Record<string, string[]> {
+    return this.memory.get<Record<string, string[]>>(SITES, {});
+  }
+
+  private async forgetSites(address: string): Promise<void> {
+    await this.memory.update(SITES, { ...this.sites, [address]: [] });
+    this.reload();
+  }
+
+  /** The plugin says who it is. They share a page, so another one could say the same: as with the site of each. */
+  private allowSite(plugin: string, { origin, host, protocol }: URL): Promise<boolean> {
+    const owner = ownerOf([plugin], this.addresses);
+    if (!owner) throw new Error('Only the plugins that are installed can connect.');
+    if (this.sites[owner]?.includes(origin)) return Promise.resolve(true);
+    const key = `${owner} ${origin}`;
+    if (!this.siteAnswers.has(key)) {
+      const answer = this.lastQuestion.then(() => this.askForSite(owner, origin, host, protocol === 'http:'));
+      this.lastQuestion = answer.catch(() => undefined);
+      this.siteAnswers.set(key, answer);
+    }
+    return this.siteAnswers.get(key)!;
+  }
+
+  private async askForSite(address: string, origin: string, host: string, isPlain: boolean): Promise<boolean> {
+    const isHere = isPlain && /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(host);
+    const answer = await vscode.window.showWarningMessage(`Allow ${this.known[address]?.name ?? 'this plugin'} to connect to ${host}?`, {
+      modal: true,
+      detail: `${address}\n\nIt can send the model, and what you write in the plugin, to ${origin}, and read its answers.${isHere ? ' That is a program in your computer.' : isPlain ? ' The connection is not encrypted.' : ''}\n\nIt is allowed until you uninstall the plugin, or choose "Forget Where It May Connect To" in "Flamapy: Manage Plugins".`,
+    }, 'Allow');
+    if (answer !== 'Allow' || !this.addresses.includes(address)) return false;
+    await this.memory.update(SITES, { ...this.sites, [address]: [...(this.sites[address] ?? []), origin] });
+    return true;
+  }
+
   private reload(): void {
     this.pythonAnswers.clear();
+    this.siteAnswers.clear();
     for (const tab of this.tabs) tab.load();
   }
 
@@ -262,6 +307,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     const runs = new Map<number, { resolve(result: Extract<FromPlugins, { type: 'acted' }>): void; label: string }>();
     let lastRun = 0;
     const post = (message: ToPlugins) => void webview.postMessage(message);
+    const connections = new Connections(async (plugin, site) => this.allowSite(plugin, site));
     const tab: Tab = {
       model, panel, post, actions: [],
       load: (next) => {
@@ -269,6 +315,7 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
         tab.actions = [];
         for (const { resolve } of runs.values()) resolve({ type: 'acted', id: 0, error: 'The plugins were loaded again.' });
         runs.clear();
+        connections.closeAll();
         webview.html = pluginsHtml(webview, dist, this.addresses);
       },
       act: async (action) => {
@@ -336,6 +383,12 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
             inOrder(() => vscode.commands.executeCommand(message.type));
             break;
           case 'call':
+            // It has nothing to do with the text.
+            if (message.method === 'network') {
+              this.connect(connections, message).then((value) => post({ type: 'answer', id: message.id, value }),
+                ({ name, message: text }: Error) => post({ type: 'answer', id: message.id, error: { name, message: text } }));
+              break;
+            }
             inOrder(() => {
               if (message.name === 'validateModel') other = message.args[0] === document.getText() ? undefined : String(message.args[0]);
               // Not waited for: another call may have to stop this one.
@@ -387,11 +440,21 @@ export class Plugins implements vscode.CustomTextEditorProvider, vscode.Disposab
     panel.onDidDispose(() => {
       this.tabs.delete(tab);
       this.problems.delete(document.uri);
+      connections.closeAll();
       for (const { resolve } of runs.values()) resolve({ type: 'acted', id: 0, error: 'The tab of the plugin was closed.' });
       for (const subscription of subscriptions) subscription.dispose();
     });
     this.models.activate(document);
     tab.load();
+  }
+
+  private async connect(connections: Connections, { name, args }: Extract<FromPlugins, { type: 'call' }>): Promise<unknown> {
+    switch (name) {
+      case 'open': return connections.open(args[0] as NetworkRequest, args[1] as number);
+      case 'read': return connections.read(args[0] as number);
+      case 'close': return connections.close(args[0] as number);
+    }
+    throw new Error(`Plugins cannot do that in VS Code (${name}).`);
   }
 
   private async answer(model: Model, { method, name, args }: Extract<FromPlugins, { type: 'call' }>, other?: string): Promise<unknown> {

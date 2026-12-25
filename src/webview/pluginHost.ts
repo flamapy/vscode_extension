@@ -7,7 +7,10 @@ import {
   Analysis, Catalog, Configurator, EngineWorker, ModelEditor, OPEN_BACKEND_SETTINGS,
   type AnalysisService, type CatalogService, type EngineWorkerService, type ModelEditorService,
 } from '../../flamapy-ide/packages/plugin-flamapy-engine/src/services';
+import { Network } from '../shared/network';
 import type { EngineState, FromPlugins, LoadedPlugin, PluginAction, ToPlugins } from '../shared/plugins';
+
+import { createNetwork } from './network';
 
 // The workbench of the web IDE without its interface, for the plugins that are made for it. Its
 // document is the one of VS Code, and its engine the one of the extension.
@@ -142,6 +145,7 @@ export async function startPluginHost(
       subscriptions.push(
         services.provide(EngineWorker, worker),
         services.provide(Catalog, catalog),
+        services.provide(Network, createNetwork((name, ...args) => ask('network', name, ...args))),
         services.provide(Analysis, analysis),
         services.provide(ModelEditor, editor),
         services.provide(Configurator, {

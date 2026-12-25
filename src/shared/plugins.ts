@@ -46,7 +46,7 @@ export type ToPlugins =
 
 export type FromPlugins =
   | { type: 'ready' }
-  | { type: 'call'; id: number; method: 'engine' | 'worker' | 'analysis' | 'rename'; name: string; args: unknown[] }
+  | { type: 'call'; id: number; method: 'engine' | 'worker' | 'analysis' | 'rename' | 'network'; name: string; args: unknown[] }
   /** The text changed in the tab. Without `edits` it is another text. */
   | { type: 'edits'; before: string; text: string; edits?: readonly TextEdit[] }
   | { type: 'undo' | 'redo' | 'pickAction' | 'openSettings' }
