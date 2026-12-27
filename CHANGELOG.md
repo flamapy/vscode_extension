@@ -1,5 +1,12 @@
 # Change Log
 
+## [1.3.1] - 2026-12-27
+
+### Fixed
+
+- Counts of more than 4,300 digits, which large models have, failed with an error.
+- With a remote server, counts of more than 16 digits were rounded, and the largest ones were shown as "Infinity".
+
 ## [1.3.0] - 2026-12-25
 
 ### Added
