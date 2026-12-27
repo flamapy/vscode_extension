@@ -33,6 +33,12 @@ describe('the engine in a thread of Node', () => {
     }
   });
 
+  it('gives all the digits of a large count', async () => {
+    const large = `features\n    A\n        optional\n${Array.from({ length: 15000 }, (_, i) => `            F${i}`).join('\n')}\n`;
+    expect(await engine.worker.call('validateModel', large)).toEqual({ valid: true });
+    expect((await run('estimated_number_of_configurations')).value).toBe(String(2n ** 15000n));
+  }, 60_000);
+
   it('installs an optional solver', async () => {
     expect(engine.catalog.installedBackends()).not.toContain('sdd');
     await engine.worker.installFlamapyPlugin('sdd');
